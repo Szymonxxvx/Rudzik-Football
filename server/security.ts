@@ -32,6 +32,15 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+export function redactOtherRastMeasurements(measurements: unknown[], athleteId: number): unknown[] {
+  return measurements.map(measurement => {
+    if (!isRecord(measurement) || measurement.athleteId === athleteId) return measurement
+    const visibleMeasurement = { ...measurement }
+    delete visibleMeasurement.rast
+    return visibleMeasurement
+  })
+}
+
 export function readBody(request: ApiRequest): Record<string, unknown> | null {
   if (isRecord(request.body)) return request.body
   if (typeof request.body !== 'string') return null
@@ -359,7 +368,11 @@ function mergePlayerMeasurements(current: unknown, proposed: unknown, athleteId:
 
   for (const original of originalMeasurements) {
     const matching = proposedMeasurements.find(item => item.id === original.id)
-    if (!matching || !sameJson(original, matching)) {
+    const redactedOtherMeasurement = matching &&
+      athleteIdOf(original) !== athleteId &&
+      !Object.prototype.hasOwnProperty.call(matching, 'rast') &&
+      sameJson(withoutKeys(original, ['rast']), matching)
+    if (!matching || (!sameJson(original, matching) && !redactedOtherMeasurement)) {
       throw new Error('A player cannot edit or remove existing measurements.')
     }
   }
@@ -371,7 +384,8 @@ function mergePlayerMeasurements(current: unknown, proposed: unknown, athleteId:
     if (
       athleteIdOf(measurement) !== athleteId ||
       measurement.enteredByPlayer !== true ||
-      test?.allowPlayerEntry !== true
+      test?.allowPlayerEntry !== true ||
+      Object.prototype.hasOwnProperty.call(measurement, 'rast')
     ) {
       throw new Error('A player can only add their own permitted test results.')
     }
@@ -599,6 +613,8 @@ export function mergePlayerPayload(
   ])
   for (const key of new Set([...Object.keys(current), ...Object.keys(proposed)])) {
     if (key === 'coachPin' || key === 'updatedAt' || key === 'version') continue
+    if ((key === 'arrivals' || key === 'departures' || key === 'positionNeeds') &&
+        !Object.prototype.hasOwnProperty.call(proposed, key)) continue
     if (!mutableFields.has(key) && !sameJson(current[key], proposed[key])) {
       throw new Error(`Players cannot modify ${key}.`)
     }

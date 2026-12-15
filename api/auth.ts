@@ -98,7 +98,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
 
   const athlete = findAthlete(state, body.athleteId)
   const savedPin = typeof athlete?.pin === 'string' ? athlete.pin.trim() : ''
-  if (!athlete || !savedPin || !safeStringEqual(pin, savedPin)) {
+  if (!athlete || athlete.inactive === true || !savedPin || !safeStringEqual(pin, savedPin)) {
     respondError(response, 401, 'Invalid PIN.')
     return
   }

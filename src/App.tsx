@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import Transfers, { type Arrival, type Departure, type PositionNeed } from './Transfers'
+import RastTest, { RastResultView } from './RastTest'
+import type { RastResult } from './rast'
 
 const CLOUD_ROW_ID = 'rudzik_football'
 const STATS_CONSENT_KEY_PREFIX = 'rudzik-football-stats-consent-'
@@ -13,6 +16,7 @@ type Athlete = {
   pin?: string
   shirtNumber?: number
   statsConsentAcceptedAt?: string
+  inactive?: boolean
 }
 
 type AvatarBodyPart = 'chest' | 'backShoulders' | 'arms' | 'core' | 'leftLeg' | 'rightLeg'
@@ -53,6 +57,7 @@ type SportTest = {
   allowPlayerEntry?: boolean
   bodyPart?: TestBodyPart
   legTarget?: 'leftLeg' | 'rightLeg' | 'bothLegs'
+  template?: 'rast'
 }
 
 const TEST_CATEGORY_LABELS: Record<SportTestCategory, string> = {
@@ -82,6 +87,7 @@ type Measurement = {
   leftAttempts: number[]
   rightAttempts: number[]
   enteredByPlayer?: boolean
+  rast?: RastResult
 }
 
 type TacticalInstruction = {
@@ -1212,6 +1218,9 @@ function App() {
   const [active, setActive] = useState('Dashboard')
 
   const [cloudStatus, setCloudStatus] = useState<'loading' | 'synced' | 'saving' | 'error'>('loading')
+  const cloudStatusRef = useRef(cloudStatus)
+  const cloudPushFailed = useRef(false)
+  const [cloudRetry, setCloudRetry] = useState(0)
   const [cloudErrorMsg, setCloudErrorMsg] = useState<string>('')
   const isInitialCloudLoadDone = useRef(false)
   const skipNextCloudPush = useRef(false)
@@ -1222,6 +1231,10 @@ function App() {
   const [serverSessionRole, setServerSessionRole] = useState<'coach' | 'player' | null>(null)
   const [cloudSessionReady, setCloudSessionReady] = useState(false)
   const [pendingPlayerLoginAthleteId, setPendingPlayerLoginAthleteId] = useState<number | null>(null)
+
+  useEffect(() => {
+    cloudStatusRef.current = cloudStatus
+  }, [cloudStatus])
 
   const [coachPin, setCoachPin] = useState<string>('')
   const [coachAuthenticated, setCoachAuthenticated] = useState<boolean>(false)
@@ -1236,12 +1249,21 @@ function App() {
   const [athletes, setAthletes] = useState<Athlete[]>(() =>
     readStorage<Athlete[]>('rudzik-football-athletes', []).map(withoutAthletePin)
   )
+  const [arrivals, setArrivals] = useState<Arrival[]>(() => readStorage('rudzik-football-arrivals', []))
+  const [departures, setDepartures] = useState<Departure[]>(() => readStorage('rudzik-football-departures', []))
+  const [positionNeeds, setPositionNeeds] = useState<PositionNeed[]>(() => readStorage('rudzik-football-position-needs', []))
+  const approvedTransferIds = useRef(new Set<string>())
+  const protectedChangesVersion = useRef(0)
+  const submittedArrivalNames = useRef(new Set<string>())
+  const submittedDepartureIds = useRef(new Set<number>())
+  const lastTransferAthleteId = useRef(0)
+  const activeAthletes = athletes.filter(athlete => !athlete.inactive)
   const [athletePositionFilter, setAthletePositionFilter] =
     useState<PositionFilter>('Wszyscy')
   const displayAthletesByPosition =
     athletePositionFilter === 'Wszyscy'
-      ? athletes
-      : athletes.filter(athlete => athlete.position === athletePositionFilter)
+      ? activeAthletes
+      : activeAthletes.filter(athlete => athlete.position === athletePositionFilter)
 
   const [tests, setTests] = useState<SportTest[]>(() =>
     readStorage<SportTest[]>('rudzik-football-tests', []).map(test => ({
@@ -1521,6 +1543,8 @@ function App() {
   const [testAllowPlayerEntry, setTestAllowPlayerEntry] = useState<boolean>(false)
   const [testBodyPart, setTestBodyPart] = useState<TestBodyPart | ''>('')
   const [editingTestId, setEditingTestId] = useState<number | null>(null)
+  const [rastOpen, setRastOpen] = useState(false)
+  const rastSavePending = useRef(false)
 
   const [testCategoryView, setTestCategoryView] = useState<TestCategoryFilter>('all')
   const [testFormCategory, setTestFormCategory] = useState<SportTestCategory>('speed')
@@ -1624,7 +1648,7 @@ function App() {
     Record<number, { present: boolean; late: boolean; winner: boolean; coachEngagement: number }>
   >({})
 
-  function applyCloudPayload(parsed: Record<string, unknown>) {
+  function applyCloudPayload(parsed: Record<string, unknown>, includeTransfers = false) {
     skipNextCloudPush.current = true
     if (Array.isArray(parsed.athletes)) {
       setAthletes(current => {
@@ -1638,6 +1662,11 @@ function App() {
           return restored
         })
       })
+    }
+    if (includeTransfers) {
+      setArrivals(Array.isArray(parsed.arrivals) ? parsed.arrivals as Arrival[] : [])
+      setDepartures(Array.isArray(parsed.departures) ? parsed.departures as Departure[] : [])
+      setPositionNeeds(Array.isArray(parsed.positionNeeds) ? parsed.positionNeeds as PositionNeed[] : [])
     }
     if (Array.isArray(parsed.tests)) setTests(parsed.tests as SportTest[])
     if (Array.isArray(parsed.measurements)) setMeasurements(parsed.measurements as Measurement[])
@@ -1713,9 +1742,11 @@ function App() {
   }
 
   async function pullFromCloud(silent = false) {
+    const requestVersion = protectedChangesVersion.current
     if (!silent) setCloudStatus('loading')
     try {
       const result = await requestApi('/api/state', 'GET')
+      if (requestVersion !== protectedChangesVersion.current) return
       if (result.authenticated === true && isRecord(result.payload)) {
         const role = result.role === 'coach' || result.role === 'player'
           ? result.role
@@ -1728,7 +1759,7 @@ function App() {
         } else {
           setPendingPlayerLoginAthleteId(null)
         }
-        applyCloudPayload(result.payload)
+        applyCloudPayload(result.payload, role === 'coach')
         sessionStateReady.current = true
         setCloudSessionReady(true)
       } else {
@@ -1746,6 +1777,7 @@ function App() {
       setCloudStatus('synced')
       setCloudErrorMsg('')
     } catch (err) {
+      if (requestVersion !== protectedChangesVersion.current) return
       setCloudStatus('error')
       setCloudErrorMsg(err instanceof Error ? err.message : 'Błąd połączenia z chmurą')
       isInitialCloudLoadDone.current = true
@@ -1761,7 +1793,7 @@ function App() {
       void pullFromCloudRef.current?.()
     }, 0)
     const interval = window.setInterval(() => {
-      if (sessionStateReady.current) void pullFromCloudRef.current?.(true)
+      if (sessionStateReady.current && cloudStatusRef.current === 'synced') void pullFromCloudRef.current?.(true)
     }, 30000)
     return () => {
       window.clearTimeout(initialLoad)
@@ -1776,6 +1808,22 @@ function App() {
       JSON.stringify(athletes.map(withoutAthletePin))
     )
   }, [athletes])
+
+  useEffect(() => {
+    submittedArrivalNames.current.clear()
+    submittedDepartureIds.current.clear()
+  }, [arrivals, departures])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('rudzik-football-arrivals', JSON.stringify(arrivals))
+      localStorage.setItem('rudzik-football-departures', JSON.stringify(departures))
+      localStorage.setItem('rudzik-football-position-needs', JSON.stringify(positionNeeds))
+    } catch (error) {
+      console.error('Nie udało się zapisać transferów lokalnie.', error)
+      showToast('Nie udało się zapisać transferów lokalnie. Sprawdź pamięć przeglądarki.', 'warning')
+    }
+  }, [arrivals, departures, positionNeeds])
 
   useEffect(() => {
     localStorage.setItem('rudzik-football-tests', JSON.stringify(tests))
@@ -1892,12 +1940,19 @@ function App() {
           latePenaltyPerSession,
           prevRoundMatchId
         }
-        if (serverSessionRole === 'coach') payload.coachPin = coachPin
+        if (serverSessionRole === 'coach') {
+          payload.coachPin = coachPin
+          payload.arrivals = arrivals
+          payload.departures = departures
+          payload.positionNeeds = positionNeeds
+        }
 
         await requestApi('/api/state', 'POST', { payload })
+        cloudPushFailed.current = false
         setCloudStatus('synced')
         setCloudErrorMsg('')
       } catch (err) {
+        cloudPushFailed.current = true
         setCloudStatus('error')
         setCloudErrorMsg(err instanceof Error ? err.message : 'Błąd zapisu do chmury')
         showToast(err instanceof Error ? `Błąd zapisu do chmury: ${err.message}` : 'Błąd zapisu do chmury.', 'warning')
@@ -1907,6 +1962,9 @@ function App() {
     return () => window.clearTimeout(timer)
   }, [
     athletes,
+    arrivals,
+    departures,
+    positionNeeds,
     tests,
     measurements,
     matches,
@@ -1922,7 +1980,8 @@ function App() {
     prevRoundMatchId,
     coachPin,
     cloudSessionReady,
-    serverSessionRole
+    serverSessionRole,
+    cloudRetry
   ])
 
   type UnifiedCalendarItem = {
@@ -2025,7 +2084,7 @@ function App() {
         formation: '1-4-3-3',
         status: 'planned',
         coachPrivateNote: cleanDesc,
-        playerStats: athletes.map(a => ({
+        playerStats: activeAthletes.map(a => ({
           athleteId: a.id,
           role: 'bench',
           minutes: 0,
@@ -2043,7 +2102,7 @@ function App() {
         title: cleanTitle,
         status: 'planned',
         descriptivePlan: cleanDesc,
-        attendance: athletes.map(a => ({
+        attendance: activeAthletes.map(a => ({
           athleteId: a.id,
           present: false
         }))
@@ -2500,12 +2559,12 @@ function App() {
       showToast('Wybierz datę początku i końca tygodnia.', 'warning')
       return
     }
-    if (athletes.length === 0) {
+    if (activeAthletes.length === 0) {
       showToast('Najpierw dodaj zawodników w zakładce Zawodnicy.', 'warning')
       return
     }
 
-    const entries = athletes.map(a =>
+    const entries = activeAthletes.map(a =>
       calculateLiveWeeklyRating(a, weekStartInput, weekEndInput)
     )
     const groupAverage =
@@ -2522,6 +2581,9 @@ function App() {
       weekLabelInput.trim() || `Tydzień: ${weekStartInput} – ${weekEndInput}`
 
     setWeeklyRatings(current => {
+      const previous = current.find(
+        w => w.weekStart === weekStartInput && w.weekEnd === weekEndInput
+      )
       const filtered = current.filter(
         w => !(w.weekStart === weekStartInput && w.weekEnd === weekEndInput)
       )
@@ -2533,7 +2595,12 @@ function App() {
           label,
           plannedSessions: effectiveWeekPlannedSessions,
           groupAverage,
-          entries,
+          entries: [
+            ...entries,
+            ...(previous?.entries.filter(entry =>
+              !activeAthletes.some(athlete => athlete.id === entry.athleteId)
+            ) ?? [])
+          ],
           updatedAt: new Date().toLocaleDateString('en-CA')
         },
         ...filtered
@@ -2837,7 +2904,7 @@ function App() {
       time: '18:30',
       title: `Trening #${idx + 1} (wpisz temat)`,
       status: 'planned',
-      attendance: athletes.map(a => ({
+      attendance: activeAthletes.map(a => ({
         athleteId: a.id,
         present: false
       }))
@@ -2995,7 +3062,7 @@ function App() {
         ? trainingNotes.find(t => t.id === editingTrainingId)
         : undefined
 
-    const attendanceList: TrainingPlayerAttendance[] = athletes.map(a => {
+    const attendanceList: TrainingPlayerAttendance[] = activeAthletes.map(a => {
       const draft = trainingDraftAttendance[a.id]
       const prevRec = existingSession?.attendance?.find(rec => rec.athleteId === a.id)
       const present = draft ? draft.present : Boolean(prevRec?.present)
@@ -3019,6 +3086,12 @@ function App() {
       }
     })
 
+    if (existingSession?.attendance) {
+      attendanceList.push(...existingSession.attendance.filter(record =>
+        !activeAthletes.some(athlete => athlete.id === record.athleteId)
+      ))
+    }
+
     const payload: Omit<TrainingNote, 'id'> = {
       date: trainingDate,
       time: trainingTime.trim() || undefined,
@@ -3036,7 +3109,7 @@ function App() {
         finalStatus === 'completed' && trainingWinningEnabled && trainingWinningLabel.trim()
           ? trainingWinningLabel.trim()
           : undefined,
-      attendance: athletes.length > 0 ? attendanceList : undefined
+      attendance: attendanceList.length > 0 ? attendanceList : undefined
     }
 
     if (editingTrainingId !== null) {
@@ -3962,6 +4035,145 @@ function App() {
     )
   }
 
+  function approveArrival(arrival: Arrival, isNew: boolean): boolean {
+    if (approvedTransferIds.current.has(arrival.id) || arrival.status === 'approved' && !isNew) return false
+    const normalizedName = arrival.name.trim().toLocaleLowerCase('pl')
+    if (submittedArrivalNames.current.has(normalizedName) ||
+      athletes.some(athlete => athlete.name.trim().toLocaleLowerCase('pl') === normalizedName)) {
+      showToast('Zawodnik o tej nazwie już istnieje, również w archiwum. Sprawdź kadrę przed zatwierdzeniem.', 'warning')
+      return false
+    }
+    const id = Math.max(Date.now(), lastTransferAthleteId.current + 1, ...athletes.map(athlete => athlete.id + 1))
+    lastTransferAthleteId.current = id
+    const athlete: Athlete = {
+      id, name: arrival.name, position: arrival.position,
+      shirtNumber: arrival.shirtNumber, pin: generateAthletePin()
+    }
+    approvedTransferIds.current.add(arrival.id)
+    submittedArrivalNames.current.add(normalizedName)
+    protectedChangesVersion.current += 1
+    skipNextCloudPush.current = false
+    setAthletes(current => [...current, athlete])
+    const approved: Arrival = { ...arrival, status: 'approved', athleteId: id }
+    setArrivals(current => isNew ? [...current, approved] : current.map(item => item.id === arrival.id ? approved : item))
+    showToast('Transfer zatwierdzony. Profil zawodnika został utworzony.')
+    return true
+  }
+
+  function addArrival(arrival: Arrival): boolean {
+    const normalizedName = arrival.name.trim().toLocaleLowerCase('pl')
+    if (!normalizedName) {
+      showToast('Wpisz nazwę lub pseudonim.', 'warning')
+      return false
+    }
+    if (submittedArrivalNames.current.has(normalizedName) ||
+      arrivals.some(item => item.status === 'pending' && item.name.trim().toLocaleLowerCase('pl') === normalizedName) ||
+      athletes.some(athlete => athlete.name.trim().toLocaleLowerCase('pl') === normalizedName)) {
+      showToast('Taka nazwa już występuje w kadrze lub wśród oczekujących przyjść.', 'warning')
+      return false
+    }
+    if (arrival.status === 'approved' && !approveArrival(arrival, true)) return false
+    submittedArrivalNames.current.add(normalizedName)
+    if (arrival.status === 'pending') {
+      protectedChangesVersion.current += 1
+      skipNextCloudPush.current = false
+      setArrivals(current => [...current, arrival])
+      showToast('Dodano przyjście w trakcie.')
+    }
+    return true
+  }
+
+  function hasDepartureData(athleteId: number): boolean {
+    return seasonGoals.some(goal => goal.athleteId === athleteId) ||
+      challenges.some(challenge => challenge.entries.some(entry => entry.athleteId === athleteId)) ||
+      measurements.some(measurement => measurement.athleteId === athleteId) ||
+      Object.keys(individualNorms).some(key => key.startsWith(`${athleteId}-`)) ||
+      weeklyRatings.some(week => week.entries.some(entry => entry.athleteId === athleteId)) ||
+      playerTrainingSurveys.some(survey => survey.athleteId === athleteId)
+  }
+
+  function removeDepartureData(athleteId: number) {
+    protectedChangesVersion.current += 1
+    skipNextCloudPush.current = false
+    setSeasonGoals(current => current.filter(goal => goal.athleteId !== athleteId))
+    setChallenges(current => current.map(challenge => ({
+      ...challenge,
+      entries: challenge.entries.filter(entry => entry.athleteId !== athleteId)
+    })))
+    setMeasurements(current => current.filter(measurement => measurement.athleteId !== athleteId))
+    setIndividualNorms(current => {
+      const next = { ...current }
+      Object.keys(next).forEach(key => {
+        if (key.startsWith(`${athleteId}-`)) delete next[key]
+      })
+      return next
+    })
+    setWeeklyRatings(current => current.map(week => ({
+      ...week,
+      entries: week.entries.filter(entry => entry.athleteId !== athleteId)
+    })))
+    setPlayerTrainingSurveys(current => current.filter(survey => survey.athleteId !== athleteId))
+  }
+
+  function cleanupApprovedDeparture(departure: Departure) {
+    const athlete = athletes.find(item => item.id === departure.athleteId && item.inactive)
+    if (departure.status !== 'approved' || !athlete || !hasDepartureData(departure.athleteId)) {
+      showToast('Nie ma danych do usunięcia dla tego odejścia.', 'warning')
+      return
+    }
+    if (!window.confirm(
+      `Usunąć dane zawodnika „${athlete.name}”? Cele, wpisy w wyzwaniach, wyniki testów, normy, oceny formy i ankiety treningowe zostaną trwale usunięte. Statystyki meczowe i obecności na treningach pozostaną zachowane.`
+    )) return
+    removeDepartureData(athlete.id)
+    showToast('Dane zawodnika zostały usunięte. Statystyki meczowe i obecności pozostają zachowane.')
+  }
+
+  function approveDeparture(departure: Departure, isNew: boolean): boolean {
+    if (approvedTransferIds.current.has(departure.id) || departure.status === 'approved' && !isNew) return false
+    if (submittedDepartureIds.current.has(departure.athleteId)) {
+      showToast('Odejście tego zawodnika jest już zatwierdzane.', 'warning')
+      return false
+    }
+    const athlete = athletes.find(item => item.id === departure.athleteId && !item.inactive)
+    if (!athlete) {
+      showToast('Zawodnik nie jest już w aktywnej kadrze.', 'warning')
+      return false
+    }
+    if (!window.confirm(
+      'Zatwierdzić odejście? Cele, wpisy w wyzwaniach, wyniki testów, normy, oceny formy i ankiety treningowe tego zawodnika zostaną trwale usunięte. Statystyki meczowe i obecności na treningach pozostaną zachowane.'
+    )) return false
+
+    approvedTransferIds.current.add(departure.id)
+    submittedDepartureIds.current.add(departure.athleteId)
+    setAthletes(current => current.map(item => item.id === athlete.id ? { ...item, inactive: true } : item))
+    removeDepartureData(athlete.id)
+    const approved: Departure = { ...departure, status: 'approved' }
+    setDepartures(current => isNew ? [...current, approved] : current.map(item => item.id === departure.id ? approved : item))
+    showToast('Odejście zatwierdzone. Statystyki meczowe i obecności na treningach pozostają zachowane.')
+    return true
+  }
+
+  function addDeparture(departure: Departure): boolean {
+    if (submittedDepartureIds.current.has(departure.athleteId) ||
+      departures.some(item => item.athleteId === departure.athleteId && item.status === 'pending')) {
+      showToast('Dla tego zawodnika istnieje już oczekujące odejście.', 'warning')
+      return false
+    }
+    if (!athletes.some(item => item.id === departure.athleteId && !item.inactive)) {
+      showToast('Wybierz zawodnika z aktywnej kadry.', 'warning')
+      return false
+    }
+    if (departure.status === 'approved' && !approveDeparture(departure, true)) return false
+    submittedDepartureIds.current.add(departure.athleteId)
+    if (departure.status === 'pending') {
+      protectedChangesVersion.current += 1
+      skipNextCloudPush.current = false
+      setDepartures(current => [...current, departure])
+      showToast('Dodano odejście w trakcie.')
+    }
+    return true
+  }
+
   function saveAthlete() {
     if (!name.trim()) {
       showToast('Wpisz imię zawodnika.', 'warning')
@@ -4205,6 +4417,50 @@ function App() {
     setRightAttemptsInput('')
     showToast('Wynik testu został zapisany.')
   }
+
+  function saveRastMeasurement(athleteId: number, date: string, result: RastResult): boolean {
+    if (rastSavePending.current) {
+      showToast('Trwa zapisywanie wyniku.', 'warning')
+      return false
+    }
+    if (!activeAthletes.some(athlete => athlete.id === athleteId)) {
+      showToast('Wybierz zawodnika z aktywnej kadry.', 'warning')
+      return false
+    }
+    const existing = tests.find(test => test.template === 'rast')
+    const testId = existing?.id ?? Math.max(Date.now(), ...tests.map(test => test.id + 1))
+    const measurementId = Math.max(Date.now(), ...measurements.map(measurement => measurement.id + 1))
+    rastSavePending.current = true
+    protectedChangesVersion.current += 1
+    skipNextCloudPush.current = false
+    if (!existing) {
+      setTests(current => [...current, {
+        id: testId,
+        name: 'RAST Test (6 × 35 m)',
+        unit: 's',
+        direction: 'lower',
+        type: 'single',
+        category: 'physical',
+        template: 'rast'
+      }])
+    }
+    setMeasurements(current => [...current, {
+      id: measurementId,
+      athleteId,
+      testId,
+      date,
+      attempts: [result.totalTime],
+      leftAttempts: [],
+      rightAttempts: [],
+      rast: result
+    }])
+    showToast('Wynik RAST został zapisany.')
+    return true
+  }
+
+  useEffect(() => {
+    rastSavePending.current = false
+  }, [tests, measurements])
 
   function getDefaultMatchDraft() {
     return {
@@ -5878,7 +6134,8 @@ function App() {
   )
 
   const visibleMeasurementTests = tests.filter(
-    test => measurementCategoryFilter === 'all' || getSportTestCategory(test) === measurementCategoryFilter
+    test => test.template !== 'rast' &&
+      (measurementCategoryFilter === 'all' || getSportTestCategory(test) === measurementCategoryFilter)
   )
   const selectedAthleteTestSummaries = selectedAthlete
     ? tests.flatMap(test => {
@@ -5951,7 +6208,7 @@ function App() {
     })
     .sort((a, b) => a.athlete.name.localeCompare(b.athlete.name, 'pl'))
 
-  const liveWeeklyEntries = athletes.map(a =>
+  const liveWeeklyEntries = activeAthletes.map(a =>
     calculateLiveWeeklyRating(a, weekStartInput, weekEndInput)
   )
   const liveGroupAverage =
@@ -6839,7 +7096,7 @@ function App() {
                 >
                   <option value="">Wybierz z listy...</option>
                   {positions.map(positionOption => {
-                    const athletesAtPosition = athletes.filter(
+                    const athletesAtPosition = activeAthletes.filter(
                       athlete => athlete.position === positionOption
                     )
 
@@ -9505,8 +9762,8 @@ function App() {
                       {(['Wszyscy', ...positions] as PositionFilter[]).map(positionOption => {
                         const count =
                           positionOption === 'Wszyscy'
-                            ? athletes.length
-                            : athletes.filter(athlete => athlete.position === positionOption).length
+                            ? activeAthletes.length
+                            : activeAthletes.filter(athlete => athlete.position === positionOption).length
 
                         return (
                           <button
@@ -9555,12 +9812,18 @@ function App() {
               marginBottom: 20,
               fontSize: 13
             }}>
-              <strong>⚠️ Nie udało się połączyć z tabelą w Supabase:</strong> {cloudErrorMsg || 'Sprawdź połączenie z bazą.'}
+              <strong>⚠️ Błąd synchronizacji z Supabase:</strong> {cloudErrorMsg || 'Sprawdź połączenie z bazą.'}
               <button
                 type="button"
                 className="secondary"
                 style={{ marginLeft: 12, padding: '5px 10px', fontSize: 12 }}
-                onClick={() => pullFromCloud()}
+                onClick={() => {
+                  if (cloudPushFailed.current) {
+                    skipNextCloudPush.current = false
+                    setCloudRetry(current => current + 1)
+                  }
+                  else void pullFromCloud()
+                }}
               >
                 Spróbuj ponownie
               </button>
@@ -9609,7 +9872,7 @@ function App() {
                 <div className="stat-card">
                   <div className="stat-icon">👥</div>
                   <div className="stat-label">Kadra zawodników</div>
-                  <div className="stat-number" style={{ color: '#ffffff' }}>{athletes.length}</div>
+                  <div className="stat-number" style={{ color: '#ffffff' }}>{activeAthletes.length}</div>
                 </div>
                 <div className="stat-card">
                   <div className="stat-icon">⭐</div>
@@ -9687,11 +9950,51 @@ function App() {
                     </div>
                   </button>
                 )}
+                <button className="quick-card" onClick={() => setActive('Transfery')}>
+                  <div className="quick-icon">🔄</div>
+                  <div className="quick-title">Transfery</div>
+                  <div className="quick-description">Zarządzaj przyjściami i odejściami.<br />Planuj potrzeby kadrowe.</div>
+                </button>
               </div>
             </>
           )}
 
           {active === 'Kalendarz' && renderSharedMonthCalendar(true)}
+
+          {active === 'Transfery' && (
+            <Transfers
+              athletes={athletes}
+              positions={positions}
+              arrivals={arrivals}
+              departures={departures}
+              needs={positionNeeds}
+              cleanupDepartureIds={departures.filter(departure =>
+                departure.status === 'approved' &&
+                athletes.some(athlete => athlete.id === departure.athleteId && athlete.inactive) &&
+                hasDepartureData(departure.athleteId)
+              ).map(departure => departure.id)}
+              onArrival={addArrival}
+              onApproveArrival={id => {
+                const arrival = arrivals.find(item => item.id === id)
+                if (arrival) approveArrival(arrival, false)
+              }}
+              onDeparture={addDeparture}
+              onApproveDeparture={id => {
+                const departure = departures.find(item => item.id === id)
+                if (departure) approveDeparture(departure, false)
+              }}
+              onCleanupDeparture={id => {
+                const departure = departures.find(item => item.id === id)
+                if (departure) cleanupApprovedDeparture(departure)
+              }}
+              onNeedsChange={needs => {
+                protectedChangesVersion.current += 1
+                skipNextCloudPush.current = false
+                setPositionNeeds(needs)
+              }}
+              onBack={() => setActive('Dashboard')}
+            />
+          )}
 
           {active === 'Statystyki sezonu' && (
             <section className="panel">
@@ -10959,7 +11262,7 @@ function App() {
                               >
                                 <option value="">Wybierz zawodnika...</option>
                                 {positions.map(positionOption => {
-                                  const athletesAtPosition = athletes.filter(
+                                  const athletesAtPosition = activeAthletes.filter(
                                     athlete => athlete.position === positionOption
                                   )
 
@@ -12965,7 +13268,7 @@ function App() {
                                     >
                                       <option value="">-- Wybierz zawodnika --</option>
                                       {positions.map(positionOption => {
-                                        const athletesAtPosition = athletes.filter(
+                                        const athletesAtPosition = activeAthletes.filter(
                                           athlete => athlete.position === positionOption
                                         )
 
@@ -13267,11 +13570,11 @@ function App() {
                   <h2>Kadra zawodników</h2>
                   <span className="muted">
                     {displayAthletesByPosition.length}
-                    {athletePositionFilter !== 'Wszyscy' && ` / ${athletes.length}`} zawodników
+                    {athletePositionFilter !== 'Wszyscy' && ` / ${activeAthletes.length}`} zawodników
                   </span>
                 </div>
-                {athletes.length === 0 ? (
-                  <div className="empty-state">Nie dodano jeszcze żadnego zawodnika.<br />Dodaj pierwszego zawodnika, aby rozpocząć.</div>
+                {activeAthletes.length === 0 ? (
+                  <div className="empty-state">Brak zawodników w aktywnej kadrze.</div>
                 ) : displayAthletesByPosition.map(athlete => (
                   <div className="athlete-row" key={athlete.id}>
                     <div>
@@ -13562,6 +13865,30 @@ function App() {
                 ) : visibleSelectedAthleteTestSummaries.length === 0 ? (
                   <div className="empty-state">Brak wyników w wybranej kategorii.</div>
                 ) : visibleSelectedAthleteTestSummaries.map(({ test, measurement: current, analysis: currentAnalysis }) => {
+                  if (test.template === 'rast') {
+                    return (
+                      <details className="test-history-row" key={test.id}>
+                        <summary>
+                          <div className="test-history-heading">
+                            <span className="test-category-badge">Fizyczne / Szybkościowe</span>
+                            <strong>{test.name}</strong>
+                            <span>{current.date}</span>
+                          </div>
+                          <strong className="test-history-preview">{formatNumber(current.attempts[0])} s</strong>
+                        </summary>
+                        <div className="test-history-details">
+                          {measurements.filter(item => item.athleteId === selectedAthlete.id && item.testId === test.id && item.rast)
+                            .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+                            .map(item => item.rast && (
+                              <details className="result-box" key={item.id}>
+                                <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{item.date} • Suma {formatNumber(item.rast.totalTime)} s</summary>
+                                <RastResultView result={item.rast} />
+                              </details>
+                            ))}
+                        </div>
+                      </details>
+                    )
+                  }
                   const normKey = `${selectedAthlete.id}-${test.id}`
                   const norm = individualNorms[normKey] ?? test.teamNorm
 
@@ -13678,6 +14005,21 @@ function App() {
                 </div>
               </section>
 
+              {(testCategoryView === 'all' || testCategoryView === 'speed') && (
+                <section className="panel">
+                  <h2>Szablony testów fizycznych</h2>
+                  <div className="test-card">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                      <div><h3 style={{ margin: '0 0 6px' }}>RAST Test (6 × 35 m)</h3><span className="test-category-badge">Fizyczne / Szybkościowe</span></div>
+                      <button type="button" className="secondary" aria-expanded={rastOpen} onClick={() => setRastOpen(open => !open)}>
+                        {rastOpen ? 'Zamknij kalkulator' : 'Otwórz kalkulator'}
+                      </button>
+                    </div>
+                    {rastOpen && <div style={{ marginTop: 16 }}><RastTest athletes={activeAthletes} onSave={saveRastMeasurement} /></div>}
+                  </div>
+                </section>
+              )}
+
               <section className="panel">
                 <h2>{editingTestId !== null ? 'Edytuj test' : 'Utwórz test'}</h2>
                 <div className="test-grid">
@@ -13789,8 +14131,18 @@ function App() {
                         </div>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
-                        <button className="secondary" onClick={() => editTest(test)}>Edytuj</button>
-                        <button className="danger" onClick={() => deleteTest(test.id)}>Usuń</button>
+                        {test.template === 'rast' ? (
+                          <button className="secondary" onClick={() => {
+                            setTestCategoryView('speed')
+                            setRastOpen(true)
+                            window.scrollTo({ top: 0, behavior: 'smooth' })
+                          }}>Kalkulator</button>
+                        ) : (
+                          <>
+                            <button className="secondary" onClick={() => editTest(test)}>Edytuj</button>
+                            <button className="danger" onClick={() => deleteTest(test.id)}>Usuń</button>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

@@ -7,6 +7,7 @@ import {
   mergePlayerPayload,
   readAppState,
   readBody,
+  redactOtherRastMeasurements,
   sendMethodNotAllowed,
   setNoStore,
   writeAppState
@@ -22,6 +23,7 @@ function hasStatsConsent(state: Record<string, unknown>, athleteId: number) {
     item => isRecord(item) && item.id === athleteId
   )
   return isRecord(athlete) &&
+    athlete.inactive !== true &&
     typeof athlete.statsConsentAcceptedAt === 'string' &&
     !Number.isNaN(Date.parse(athlete.statsConsentAcceptedAt))
 }
@@ -35,7 +37,7 @@ function withoutPin(athlete: Record<string, unknown>) {
 function publicRoster(state: Record<string, unknown>) {
   const athletes = Array.isArray(state.athletes) ? state.athletes : []
   return athletes.flatMap(athlete => {
-    if (!isRecord(athlete) || typeof athlete.id !== 'number') return []
+    if (!isRecord(athlete) || typeof athlete.id !== 'number' || athlete.inactive === true) return []
     return [{
       id: athlete.id,
       name: typeof athlete.name === 'string' ? athlete.name : '',
@@ -80,10 +82,16 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const payload = { ...state }
     if (session.role === 'player') {
       delete payload.coachPin
+      delete payload.arrivals
+      delete payload.departures
+      delete payload.positionNeeds
       if (Array.isArray(payload.athletes)) {
         payload.athletes = payload.athletes.map(athlete =>
           isRecord(athlete) ? withoutPin(athlete) : athlete
         )
+      }
+      if (Array.isArray(payload.measurements) && session.athleteId !== undefined) {
+        payload.measurements = redactOtherRastMeasurements(payload.measurements, session.athleteId)
       }
     }
     response.status(200).json({

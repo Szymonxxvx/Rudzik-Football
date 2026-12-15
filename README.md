@@ -31,6 +31,34 @@ once more; the new acceptance is recorded server-side.
 Use a Vercel deployment or `vercel dev` to exercise API-backed login locally;
 the Vite development server alone does not provide the Vercel API routes.
 
+## Transfery
+
+Transfery i zapotrzebowanie kadrowe są częścią dokumentu `payload` w istniejącym
+`public.app_state`; nie wymagają nowej tabeli ani migracji SQL. Dostęp do nich ma
+panel trenera. Zatwierdzenie przyjścia tworzy profil i PIN zawodnika. Po
+potwierdzeniu odejścia profil zostaje oznaczony jako nieaktywny, a cele, wpisy
+w wyzwaniach, wyniki testów, normy indywidualne, oceny formy i ankiety treningowe
+zawodnika są trwale usuwane. Statystyki meczowe i obecności na treningach pozostają
+zachowane. Nieaktywny zawodnik nie może się zalogować. Zasada dotyczy tylko nowo
+zatwierdzanych odejść; wcześniejsze dane nie są automatycznie usuwane.
+W przypadku wcześniejszego odejścia trener może osobno usunąć pozostałe dane
+zawodnika przy jego wpisie na liście odejść, po potwierdzeniu operacji.
+
+Zmiany korzystają z istniejącej synchronizacji oraz zapisu lokalnego przeglądarki.
+Stan chmury i błędy są widoczne w aplikacji; po błędzie zapisu przycisk „Spróbuj
+ponownie” ponawia wysłanie bieżących zmian. Lokalna kopia nie zastępuje dostępu
+do API przy logowaniu ani nie zapewnia rozwiązywania konfliktów między trenerami.
+
+## RAST
+
+Szablon RAST znajduje się w testach fizycznych / szybkościowych. Dla aktywnego
+zawodnika można zapisać sześć czasów z dystansu 35 m oraz opcjonalnie wykonać
+pełny protokół z masą ciała. Wyniki i wszystkie wskaźniki są przechowywane w
+historii pomiarów i synchronizowane w istniejącym stanie aplikacji; nie wymagają
+nowej tabeli. Dane szczegółowe RAST, w tym masa ciała, są dostępne trenerowi
+i danemu zawodnikowi, a innym zawodnikom udostępniana jest tylko suma czasów.
+Ocena FI obejmuje wartość 10 W/s w grupie „Wysokie zmęczenie (≥10 W/s)”.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

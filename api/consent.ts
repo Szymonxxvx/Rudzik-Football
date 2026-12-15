@@ -46,7 +46,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     const existingAthlete = state.athletes.find(
       athlete => isRecord(athlete) && athlete.id === session.athleteId
     )
-    if (!isRecord(existingAthlete)) {
+    if (!isRecord(existingAthlete) || existingAthlete.inactive === true) {
       respondError(response, 404, 'Player profile not found.')
       return
     }
