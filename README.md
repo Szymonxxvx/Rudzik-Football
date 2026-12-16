@@ -59,6 +59,30 @@ nowej tabeli. Dane szczegółowe RAST, w tym masa ciała, są dostępne trenerow
 i danemu zawodnikowi, a innym zawodnikom udostępniana jest tylko suma czasów.
 Ocena FI obejmuje wartość 10 W/s w grupie „Wysokie zmęczenie (≥10 W/s)”.
 
+## Kontuzje i powrót do gry
+
+Po wdrożeniu API uruchom `supabase/migrations/202612160001_return_to_play.sql`
+w Supabase SQL Editor. Tabela ma włączone RLS i jest dostępna wyłącznie przez
+serwerowe API z kluczem service-role: trener widzi historię, a zalogowany
+zawodnik tylko własne wpisy i może zmieniać wyłącznie realizację oraz dodawać
+raporty. Zmiany w tym samym planie są kontrolowane wersją; w razie konfliktu
+należy odrzucić lokalną zmianę, odświeżyć dane i wprowadzić ją ponownie.
+
+Bez tabeli lub po utracie połączenia aplikacja pokazuje błąd. Niezapisana
+zmiana pozostaje tylko w pamięci otwartej karty (nie w localStorage); można
+ponowić zapis po przywróceniu połączenia. Zamknięcie lub odświeżenie karty
+powoduje jej utratę. Synchronizacja i uwierzytelnianie wymagają działających
+tras API; sam serwer Vite ich nie udostępnia. Zewnętrzny link do obrazu może
+ujawnić dostawcy obrazu adres IP użytkownika.
+
+Pseudonimy i PIN-y nie anonimizują danych o zdrowiu. Przed użyciem administrator
+musi ustalić właściwą podstawę prawną i zasady informowania, przechowywania
+oraz usuwania takich danych; dotychczasowa zgoda na statystyki nie stanowi
+automatycznie zgody na przetwarzanie danych o zdrowiu. Trener może trwale usunąć
+poszczególne wpisy wraz z planem i raportami w panelu kontuzji. Przed usunięciem
+profilu zawodnika należy usunąć jego historię kontuzji; przy niedostępnej bazie
+kontuzji usuwanie profilu jest zablokowane.
+
 This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
 
 Currently, two official plugins are available:

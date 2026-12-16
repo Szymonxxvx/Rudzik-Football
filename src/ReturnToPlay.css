@@ -1,0 +1,20 @@
+.rtp { color: #f5f5f5; }
+.rtp label { display: grid; gap: 6px; margin: 10px 0; color: #d4d4d4; font-size: 13px; }
+.rtp .field { width: 100%; box-sizing: border-box; background: #111111; color: #f5f5f5; border: 1px solid #404040; border-radius: 8px; padding: 10px; }
+.rtp textarea { min-height: 65px; resize: vertical; }
+.rtp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; }
+.rtp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.rtp-actions > input { flex: 1 1 220px; }
+.rtp-card { background: #262626; border: 1px solid #404040; border-radius: 12px; padding: 16px; margin: 14px 0; }
+.rtp-card h3, .rtp-card h4 { margin: 12px 0; }
+.rtp-badge { display: inline-block; color: #fdba74; background: #431f0b; border: 1px solid #9a3412; padding: 3px 8px; border-radius: 999px; font-size: 12px; }
+.rtp-progress { margin: 12px 0; color: #86efac; font-weight: 700; font-size: 13px; }
+.rtp-track { height: 8px; background: #111111; border-radius: 8px; margin-top: 6px; overflow: hidden; }
+.rtp-track > div { height: 100%; background: #22c55e; }
+.rtp-recommendations { border-left: 3px solid #f97316; background: #111111; padding: 12px; margin: 12px 0; white-space: pre-wrap; }
+.rtp-exercise, .rtp-report { background: #111111; border: 1px solid #404040; padding: 12px; border-radius: 8px; margin: 8px 0; }
+.rtp-check { display: flex !important; align-items: flex-start; gap: 12px !important; color: #fff !important; font-size: 15px !important; }
+.rtp-check input { width: 24px; height: 24px; accent-color: #22c55e; flex: none; }
+.rtp-tip { display: block; color: #d4d4d4; font-size: 13px; margin-top: 5px; }
+.rtp-image { display: block; max-width: 100%; max-height: 300px; margin-top: 8px; }
+.rtp-notice { color: #fed7aa; background: #431f0b; border: 1px solid #9a3412; border-radius: 8px; padding: 10px; margin: 10px 0; }

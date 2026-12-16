@@ -2,12 +2,14 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react'
 import Transfers, { type Arrival, type Departure, type PositionNeed } from './Transfers'
 import RastTest, { RastResultView } from './RastTest'
 import type { RastResult } from './rast'
+import { CoachReturnToPlay, PlayerReturnToPlay, ReturnToPlayNotice, useReturnToPlay } from './ReturnToPlay'
 
 const CLOUD_ROW_ID = 'rudzik_football'
 const STATS_CONSENT_KEY_PREFIX = 'rudzik-football-stats-consent-'
-const STATS_CONSENT_TEXT = `1. Zakres zapisywanych informacji: Aplikacja służy wyłącznie do prowadzenia ewidencji treningowej i meczowej. Zapisywane są w niej wyłącznie pseudonim lub numer na koszulce, statystyki meczowe (m.in. minuty na boisku, bramki, asysty, oceny) oraz wyniki testów motorycznych i sprawnościowych. W bazie nie są przechowywane imiona, nazwiska, daty urodzenia, numery PESEL ani dane kontaktowe.
+const STATS_CONSENT_TEXT = `1. Zakres statystyk: W ewidencji treningowej i meczowej używamy pseudonimu lub numeru na koszulce, statystyk meczowych (m.in. minut, bramek, asyst i ocen) oraz wyników testów motorycznych i sprawnościowych. Nie wpisuj imienia i nazwiska, daty urodzenia, numeru PESEL ani danych kontaktowych.
 2. Cel i dostęp: Zebrane statystyki wykorzystywane są wyłącznie w celach szkoleniowo-analitycznych przez trenera prowadzącego drużynę oraz udostępniane Tobie za pomocą indywidualnego kodu PIN.
-3. Dobrowolność i usunięcie wyników: Zapisywanie Twoich wyników w aplikacji jest dobrowolne. W każdej chwili możesz poprosić trenera bezpośrednio na treningu o wgląd w swoje zapisy, ich poprawienie lub trwałe usunięcie z systemu.`
+3. Dobrowolność i usunięcie wyników: Zapisywanie Twoich wyników w aplikacji jest dobrowolne. W każdej chwili możesz poprosić trenera bezpośrednio na treningu o wgląd w swoje zapisy, ich poprawienie lub trwałe usunięcie z systemu.
+4. Osobny moduł kontuzji może zawierać dane o zdrowiu. Pseudonim nie czyni ich anonimowymi, a zgoda na statystyki nie jest zgodą na ich przetwarzanie. O zasadach korzystania z modułu i usuwania danych poinformuje Cię administrator.`
 
 type Athlete = {
   id: number
@@ -1380,6 +1382,12 @@ function App() {
   const [portalLoginAthleteId, setPortalLoginAthleteId] = useState<string>('')
   const [portalLoginPinInput, setPortalLoginPinInput] = useState<string>('')
   const [loggedInAthleteId, setLoggedInAthleteId] = useState<number | null>(null)
+  const returnToPlay = useReturnToPlay(serverSessionRole, loggedInAthleteId)
+  const [showReturnToPlay, setShowReturnToPlay] = useState(false)
+  const injuredAthletes = new Set(returnToPlay.records
+    .filter(record => (record.data.status === 'Wyłączony całkowicie' || record.data.status === 'Trening indywidualny') &&
+      activeAthletes.some(athlete => athlete.id === record.athlete_id))
+    .map(record => record.athlete_id)).size
   const [portalLoginError, setPortalLoginError] = useState<string>('')
   const [statsConsentModalMode, setStatsConsentModalMode] = useState<'gate' | 'read' | null>(null)
   const [pendingStatsConsentAthleteId, setPendingStatsConsentAthleteId] = useState<number | null>(null)
@@ -3705,8 +3713,8 @@ function App() {
     }).sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
   }
 
-  function logoutFromPlayerPortal() {
-    void logoutServerSession()
+  async function logoutFromPlayerPortal() {
+    if (!(await logoutServerSession())) return
     setPortalLoginAthleteId('')
     setPortalLoginPinInput('')
     setPortalLoginError('')
@@ -3715,6 +3723,7 @@ function App() {
   }
 
   async function logoutServerSession() {
+    if (returnToPlay.pending && !window.confirm('Zmiana w planie powrotu nie została zapisana. Wylogować i ją utracić?')) return false
     logoutPending.current = true
     setServerSessionRole(null)
     setCoachAuthenticated(false)
@@ -3762,8 +3771,8 @@ function App() {
     }
   }
 
-  function lockCoachPanel() {
-    void logoutServerSession()
+  async function lockCoachPanel() {
+    if (!(await logoutServerSession())) return
     setRoleGateStep('select')
     setGateCoachPinInput('')
     setGateCoachPinError('')
@@ -4231,6 +4240,14 @@ function App() {
   }
 
   function deleteAthlete(id: number) {
+    if (!returnToPlay.loaded || returnToPlay.error || returnToPlay.pending) {
+      showToast('Przed usunięciem zawodnika sprawdź połączenie z rejestrem kontuzji.', 'warning')
+      return
+    }
+    if (returnToPlay.records.some(record => record.athlete_id === id)) {
+      showToast('Przed usunięciem zawodnika usuń jego historię kontuzji w module powrotu do gry.', 'warning')
+      return
+    }
     if (window.confirm('Czy na pewno chcesz usunąć tego zawodnika? Jego wyniki testów, statystyki meczowe i wyzwania również zostaną usunięte.')) {
       setAthletes(current => current.filter(a => a.id !== id))
       setMeasurements(current => current.filter(m => m.athleteId !== id))
@@ -7079,7 +7096,7 @@ function App() {
               <div style={{ fontSize: 11, color: '#f97316', fontWeight: 800, letterSpacing: 1.2 }}>
                 LOGOWANIE DO STREFY ZAWODNIKA
               </div>
-              <h2 style={{ margin: '6px 0 8px', fontSize: 20 }}>Wybierz swoje nazwisko i wpisz PIN</h2>
+              <h2 style={{ margin: '6px 0 8px', fontSize: 20 }}>Wybierz swój pseudonim i wpisz PIN</h2>
               <p className="muted" style={{ fontSize: 13, lineHeight: 1.6, marginTop: 0 }}>
                 Po wpisaniu swojego indywidualnego PIN-u od razu zobaczysz <strong>kalendarz drużyny</strong>, swoje <strong>statystyki sezonu</strong>, aktualną <strong>formę</strong>, konspekty treningów oraz rolę i zadania na mecz.
               </p>
@@ -7143,6 +7160,7 @@ function App() {
             </div>
           ) : (
             <>
+              <PlayerReturnToPlay store={returnToPlay} athleteId={activeAthleteObj.id} />
               <div className="panel" style={{ padding: '18px 20px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
@@ -9713,6 +9731,7 @@ function App() {
               >
                 <span className="nav-icon">{menuIcons[item]}</span>
                 {item}
+                {item === 'Zawodnicy' && returnToPlay.loaded && !returnToPlay.error && <span className="rtp-badge" style={{ marginLeft: 8 }}>{injuredAthletes}</span>}
               </button>
             ))}
           </nav>
@@ -9875,11 +9894,17 @@ function App() {
                   <div className="stat-number" style={{ color: '#ffffff' }}>{activeAthletes.length}</div>
                 </div>
                 <div className="stat-card">
+                  <div className="stat-icon">🩹</div>
+                  <div className="stat-label">Kontuzjowani zawodnicy</div>
+                  <div className="stat-number">{returnToPlay.loaded && !returnToPlay.error ? injuredAthletes : '—'}</div>
+                </div>
+                <div className="stat-card">
                   <div className="stat-icon">⭐</div>
                   <div className="stat-label">Średnia Forma Ogólna Grupy</div>
                   <div className="stat-number">
                     {overallGroupAverage !== null ? `${overallGroupAverage} pkt` : '—'}
                   </div>
+                  <ReturnToPlayNotice store={returnToPlay} />
                 </div>
                 <div className="stat-card">
                   <div className="stat-icon">🏆</div>
@@ -9925,8 +9950,13 @@ function App() {
                 </button>
                 <button className="quick-card" onClick={() => setActive('Zawodnicy')}>
                   <div className="quick-icon">👥</div>
-                  <div className="quick-title">Zawodnicy</div>
+                  <div className="quick-title">Zawodnicy {returnToPlay.loaded && !returnToPlay.error && <span className="rtp-badge">🩹 {injuredAthletes}</span>}</div>
                   <div className="quick-description">Zarządzaj kadrą seniorów, ich PIN-ami oraz profilami.</div>
+                </button>
+                <button className="quick-card" onClick={() => { setSelectedAthlete(null); setActive('Zawodnicy'); setShowReturnToPlay(true) }}>
+                  <div className="quick-icon">🩹</div>
+                  <div className="quick-title">Kontuzje i powrót do gry</div>
+                  <div className="quick-description">Historia urazów i indywidualne plany powrotu.</div>
                 </button>
                 <button className="quick-card" onClick={() => {
                   setActive('Testy sportowe')
@@ -13518,12 +13548,18 @@ function App() {
 
           {active === 'Zawodnicy' && !selectedAthlete && (
             <>
+              <div className="rtp-actions">
+                <button className={showReturnToPlay ? 'primary' : 'secondary'} onClick={() => setShowReturnToPlay(!showReturnToPlay)}>
+                  Kontuzje i powrót do gry {returnToPlay.loaded && !returnToPlay.error && `(${injuredAthletes})`}
+                </button>
+              </div>
+              {showReturnToPlay && <CoachReturnToPlay store={returnToPlay} athletes={athletes} />}
               <section className="panel">
                 <h2>{editingId !== null ? 'Edytuj zawodnika' : 'Dodaj zawodnika'}</h2>
                 <div className="test-grid">
                   <label>
-                    <span className="muted">Imię i nazwisko zawodnika</span>
-                    <input className="field" value={name} onChange={e => setName(e.target.value)} placeholder="Wpisz imię i nazwisko" />
+                    <span className="muted">Pseudonim / nazwa zawodnika</span>
+                    <input className="field" value={name} onChange={e => setName(e.target.value)} placeholder="Wpisz pseudonim" />
                   </label>
                   <label>
                     <span className="muted">Pozycja na boisku</span>
@@ -13601,6 +13637,7 @@ function App() {
 
           {selectedAthlete && active === 'Zawodnicy' && (
             <>
+              <CoachReturnToPlay store={returnToPlay} athletes={athletes} selectedId={selectedAthlete.id} />
               <section className="panel">
                 <div className="profile-heading">
                   <div className="profile-avatar">{getPlayerInitials(selectedAthlete.name)}</div>
