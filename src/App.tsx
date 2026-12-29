@@ -3,7 +3,9 @@ import Transfers, { type Arrival, type Departure, type PositionNeed } from './Tr
 import RastTest, { RastResultView } from './RastTest'
 import type { RastResult } from './rast'
 import { CoachReturnToPlay, PlayerReturnToPlay, ReturnToPlayNotice, useReturnToPlay } from './ReturnToPlay'
-import { requestApi } from '@/api/client'
+import { loginCoach, loginPlayer, logout } from '@/api/auth'
+import { submitStatsConsent } from '@/api/consent'
+import { fetchState, saveState } from '@/api/state'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'
@@ -573,7 +575,7 @@ function App() {
     const requestVersion = protectedChangesVersion.current
     if (!silent) setCloudStatus('loading')
     try {
-      const result = await requestApi('/api/state', 'GET')
+      const result = await fetchState()
       if (requestVersion !== protectedChangesVersion.current) return
       if (result.authenticated === true && isRecord(result.payload)) {
         const role = result.role === 'coach' || result.role === 'player'
@@ -775,7 +777,7 @@ function App() {
           payload.positionNeeds = positionNeeds
         }
 
-        await requestApi('/api/state', 'POST', { payload })
+        await saveState(payload)
         cloudPushFailed.current = false
         setCloudStatus('synced')
         setCloudErrorMsg('')
@@ -2199,12 +2201,7 @@ function App() {
     if (!athlete) return
 
     try {
-      const result = await requestApi('/api/auth', 'POST', {
-        action: 'login',
-        role: 'player',
-        athleteId: athlete.id,
-        pin: portalLoginPinInput.trim()
-      })
+      const result = await loginPlayer(athlete.id, portalLoginPinInput.trim())
       if (typeof result.statsConsentAcceptedAt === 'string') {
         setServerSessionRole('player')
         setCoachAuthenticated(false)
@@ -2288,7 +2285,7 @@ function App() {
     }
 
     try {
-      const result = await requestApi('/api/consent', 'POST', { accepted: true })
+      const result = await submitStatsConsent()
       const savedAt = typeof result.statsConsentAcceptedAt === 'string'
         ? result.statsConsentAcceptedAt
         : acceptedAt
@@ -2554,7 +2551,7 @@ function App() {
     sessionStateReady.current = false
     setCloudSessionReady(false)
     try {
-      await requestApi('/api/auth', 'POST', { action: 'logout' })
+      await logout()
       return true
     } catch (error) {
       setCloudStatus('error')
@@ -2567,11 +2564,7 @@ function App() {
 
   async function handleCoachGateLogin() {
     try {
-      const result = await requestApi('/api/auth', 'POST', {
-        action: 'login',
-        role: 'coach',
-        pin: gateCoachPinInput.trim()
-      })
+      const result = await loginCoach(gateCoachPinInput.trim())
       if (result.role !== 'coach') throw new Error('Nieprawidłowa odpowiedź logowania.')
       sessionStateReady.current = false
       setCloudSessionReady(false)
@@ -2607,11 +2600,7 @@ function App() {
 
   async function verifyCoachPinAndExitSurvey() {
     try {
-      const result = await requestApi('/api/auth', 'POST', {
-        action: 'login',
-        role: 'coach',
-        pin: pinAttemptInput.trim()
-      })
+      const result = await loginCoach(pinAttemptInput.trim())
       if (result.role !== 'coach') throw new Error('Nieprawidłowa odpowiedź logowania.')
       sessionStateReady.current = false
       setCloudSessionReady(false)
