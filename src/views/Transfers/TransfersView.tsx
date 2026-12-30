@@ -1,5 +1,5 @@
 import type { AppController } from '@/hooks/useAppController'
-import Transfers from '@/Transfers'
+import Transfers from '@/views/Transfers/Transfers'
 import { positions } from '@/constants/positions'
 
 export function TransfersView({ ctx }: { ctx: AppController }) {

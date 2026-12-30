@@ -1,5 +1,5 @@
 import type { AppController } from '@/hooks/useAppController'
-import RastTest from '@/RastTest'
+import RastTest from '@/views/SportTests/RastTest'
 import { BODY_PART_LABELS, TEST_BODY_PART_OPTIONS } from '@/constants/bodyParts'
 import { TEST_CATEGORY_LABELS } from '@/constants/tests'
 import type { SportTestCategory, TestCategoryFilter } from '@/types/test'

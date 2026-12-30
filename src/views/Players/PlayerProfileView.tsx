@@ -1,6 +1,6 @@
 import type { AppController } from '@/hooks/useAppController'
-import { RastResultView } from '@/RastTest'
-import { CoachReturnToPlay } from '@/ReturnToPlay'
+import { RastResultView } from '@/views/SportTests/RastTest'
+import { CoachReturnToPlay } from '@/views/ReturnToPlay/ReturnToPlay'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'
 import { BODY_PART_LABELS } from '@/constants/bodyParts'
 import { TEST_CATEGORY_LABELS } from '@/constants/tests'

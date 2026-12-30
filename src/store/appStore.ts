@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import type { Dispatch, SetStateAction } from 'react'
-import type { Arrival, Departure, PositionNeed } from '@/Transfers'
+import type { Arrival, Departure, PositionNeed } from '@/views/Transfers/Transfers'
 import { DEFAULT_LATE_PENALTY } from '@/constants/app'
 import { DEFAULT_ASYMMETRY_SETTINGS } from '@/constants/tests'
 import { readStorage } from '@/storage/localStorage'

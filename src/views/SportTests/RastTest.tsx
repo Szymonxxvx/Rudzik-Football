@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { calculateRast, type RastMethod, type RastResult } from './rast'
+import { calculateRast, type RastMethod, type RastResult } from '@/utils/rast'
 
 type AthleteOption = { id: number; name: string; position: string; shirtNumber?: number }
 

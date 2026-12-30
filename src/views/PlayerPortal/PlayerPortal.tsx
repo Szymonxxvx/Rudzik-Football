@@ -1,6 +1,6 @@
 import { PLAYER_PORTAL_CSS } from '@/styles/playerPortalCss'
 import type { AppController } from '@/hooks/useAppController'
-import { PlayerReturnToPlay } from '@/ReturnToPlay'
+import { PlayerReturnToPlay } from '@/views/ReturnToPlay/ReturnToPlay'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'

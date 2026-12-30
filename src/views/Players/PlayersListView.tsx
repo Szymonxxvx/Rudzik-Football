@@ -1,5 +1,5 @@
 import type { AppController } from '@/hooks/useAppController'
-import { CoachReturnToPlay } from '@/ReturnToPlay'
+import { CoachReturnToPlay } from '@/views/ReturnToPlay/ReturnToPlay'
 import { positions } from '@/constants/positions'
 import { getAthleteShirtNumber } from '@/utils/athletes'
 

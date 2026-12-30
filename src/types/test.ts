@@ -1,4 +1,4 @@
-import type { RastResult } from '@/rast'
+import type { RastResult } from '@/utils/rast'
 
 export type AvatarBodyPart = 'chest' | 'backShoulders' | 'arms' | 'core' | 'leftLeg' | 'rightLeg'
 

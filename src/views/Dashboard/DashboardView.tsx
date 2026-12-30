@@ -1,5 +1,5 @@
 import type { AppController } from '@/hooks/useAppController'
-import { ReturnToPlayNotice } from '@/ReturnToPlay'
+import { ReturnToPlayNotice } from '@/views/ReturnToPlay/ReturnToPlay'
 
 export function DashboardView({ ctx }: { ctx: AppController }) {
   const { activeAthletes, athletes, completedMatchesOnly, featuredChallenge, injuredAthletes, openPlayerPortal, overallGroupAverage, returnToPlay, seasonGoalsWithProgress, setActive, setMatchesSubTab, setSelectedAthlete, setShowReturnToPlay, setTestCategoryView, totalTeamCleanSheets } = ctx
