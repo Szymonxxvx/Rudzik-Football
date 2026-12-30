@@ -20,7 +20,7 @@ import { positions } from '@/constants/positions'
 import { SEASON_GOAL_METRICS } from '@/constants/seasonGoals'
 import { TEST_CATEGORY_LABELS } from '@/constants/tests'
 import type { Athlete, PositionFilter } from '@/types/athlete'
-import type { CalendarCustomEvent } from '@/types/calendar'
+import type { CalendarCustomEvent, UnifiedCalendarItem } from '@/types/calendar'
 import type { Challenge, ChallengeEntry } from '@/types/challenge'
 import type { SeasonGoal, SeasonGoalMetric } from '@/types/goals'
 import type { FormationSlot, MatchPlayerStat, MatchRankingRow, MatchRecord, MatchScoreboardEntry, SeasonMatchStatDraft, TacticalInstruction } from '@/types/match'
@@ -868,21 +868,6 @@ function App() {
     serverSessionRole,
     cloudRetry
   ])
-
-  type UnifiedCalendarItem = {
-    uid: string
-    sourceType: 'match' | 'training' | 'briefing' | 'event'
-    sourceId: number
-    date: string
-    time: string
-    shortLabel: string
-    fullTitle: string
-    subtitle?: string
-    status?: 'planned' | 'completed'
-    matchType?: 'league' | 'friendly'
-    meetingTime?: string
-    location?: string
-  }
 
   function getUnifiedCalendarItems(): UnifiedCalendarItem[] {
     const items: UnifiedCalendarItem[] = []
