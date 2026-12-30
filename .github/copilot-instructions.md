@@ -21,11 +21,12 @@ Przed commitem uruchom build i testy.
 | `storage/` | Dostęp do `localStorage` |
 | `utils/` | Czyste funkcje (sortowanie, daty, formatowanie, statystyki meczów, …) – bez Reacta, z testami |
 | `store/` | Stan globalny w Zustand; komponenty subskrybują wąskie selektory |
-| `hooks/` | Hooki (synchronizacja z chmurą, logika domenowa) |
-| `components/layout/`, `components/shared/` | Layout i komponenty wielokrotnego użytku |
+| `hooks/` | `useAppController` – cała logika domenowa i efekty; zwraca obiekt `ctx` przekazywany do widoków |
+| `components/layout/`, `components/shared/` | `RoleGate`, `CoachApp` (shell trenera) oraz komponenty wielokrotnego użytku |
+| `styles/` | CSS wyniesiony z komponentów (`*Css.ts`) |
 | `views/<Widok>/` | Jeden folder na widok z menu (Dashboard, Matches, Trainings, …) |
 
-`src/App.tsx` ma być cienki: providery, bramka logowania, layout i wybór widoku.
+`src/App.tsx` jest cienki: `useAppController()` + wybór `RoleGate` / `PlayerPortal` / `CoachApp`. Nowa logika trafia do `useAppController`, store lub `utils/`, a nie do `App.tsx`.
 
 ## Zasady
 
@@ -33,7 +34,7 @@ Przed commitem uruchom build i testy.
 - Funkcje czyste trafiają do `utils/` i dostają test w `tests/`.
 - Nie dodawaj `fetch` ani `localStorage` bezpośrednio w komponentach – używaj `api/` i `storage/`.
 - Do selektorów Zustand używaj wąskich wyborów (`useStore(s => s.x)`), nie całego store.
-- Ciężkie widoki ładuj przez `React.lazy` tylko tam, gdzie jest to już ustalone w `App.tsx`.
+- Ciężkie widoki ładuj przez `React.lazy` tylko tam, gdzie jest to już zrobione w `components/layout/CoachApp.tsx` (każdy lazy widok w osobnym `Suspense`).
 - Klucz serwisowy Supabase i sekret sesji nigdy nie trafiają do kodu klienta (żadnych `VITE_` na sekrety).
 - Refaktoryzacje nie zmieniają zachowania aplikacji; zmiany logiki robimy w osobnych commitach.
 - Nie zostawiaj kopii zapasowych plików w repo – od tego jest git.
