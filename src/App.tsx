@@ -1,15 +1,16 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react'
+import { useEffect, useRef, type ChangeEvent } from 'react'
 import Transfers, { type Arrival, type Departure, type PositionNeed } from './Transfers'
 import RastTest, { RastResultView } from './RastTest'
 import type { RastResult } from './rast'
 import { CoachReturnToPlay, PlayerReturnToPlay, ReturnToPlayNotice, useReturnToPlay } from './ReturnToPlay'
 import { loginCoach, loginPlayer, logout } from '@/api/auth'
 import { submitStatsConsent } from '@/api/consent'
+import { useAppStore } from '@/store/appStore'
 import { fetchState, saveState } from '@/api/state'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'
-import { CLOUD_ROW_ID, DEFAULT_LATE_PENALTY } from '@/constants/app'
+import { CLOUD_ROW_ID } from '@/constants/app'
 import { BODY_PART_LABELS, TEST_BODY_PART_OPTIONS } from '@/constants/bodyParts'
 import { STATS_CONSENT_KEY_PREFIX, STATS_CONSENT_TEXT } from '@/constants/consent'
 import { FORMATIONS } from '@/constants/formations'
@@ -17,19 +18,17 @@ import { menu, menuIcons } from '@/constants/menu'
 import { POLISH_MONTHS } from '@/constants/months'
 import { positions } from '@/constants/positions'
 import { SEASON_GOAL_METRICS } from '@/constants/seasonGoals'
-import { DEFAULT_ASYMMETRY_SETTINGS, TEST_CATEGORY_LABELS } from '@/constants/tests'
-import { readStorage } from '@/storage/localStorage'
-import type { AnalyticsSection } from '@/types/analytics'
+import { TEST_CATEGORY_LABELS } from '@/constants/tests'
 import type { Athlete, PositionFilter } from '@/types/athlete'
 import type { CalendarCustomEvent } from '@/types/calendar'
 import type { Challenge, ChallengeEntry } from '@/types/challenge'
-import type { SeasonGoal, SeasonGoalDraft, SeasonGoalMetric } from '@/types/goals'
-import type { FormationSlot, MatchPeriodSummaryDraft, MatchPlayerStat, MatchRankingRow, MatchRecord, MatchScoreboardEntry, SeasonMatchStatDraft, TacticalInstruction } from '@/types/match'
+import type { SeasonGoal, SeasonGoalMetric } from '@/types/goals'
+import type { FormationSlot, MatchPlayerStat, MatchRankingRow, MatchRecord, MatchScoreboardEntry, SeasonMatchStatDraft, TacticalInstruction } from '@/types/match'
 import type { WeeklyPlayerRating, WeeklyRatingRecord } from '@/types/rating'
-import type { AsymmetrySettings, AvatarBodyPart, GoalBodyPart, IndividualNorms, Measurement, PlayerTestSummary, RankingRow, SportTest, SportTestCategory, TestBodyPart, TestCategoryFilter } from '@/types/test'
+import type { AsymmetrySettings, AvatarBodyPart, GoalBodyPart, IndividualNorms, Measurement, PlayerTestSummary, RankingRow, SportTest, SportTestCategory, TestCategoryFilter } from '@/types/test'
 import type { PlayerTrainingWeekSurvey, TrainingNote, TrainingPlayerAttendance } from '@/types/training'
 import { generateAthletePin, getAthleteShirtNumber, getPlayerInitials, getPlayerShirtNumber, getShortPlayerName, sortAthletesByPosition, withoutAthletePin } from '@/utils/athletes'
-import { addDaysToDate, buildMonthCells, getCurrentMondayDate, getCurrentSundayDate, getWeekRangeForDate } from '@/utils/dates'
+import { addDaysToDate, buildMonthCells, getWeekRangeForDate } from '@/utils/dates'
 import { getFormStatusInfo, getTrainingRatingStyle, normalizeFormScore } from '@/utils/formScore'
 import { formatNumber } from '@/utils/format'
 import { compressImageFile } from '@/utils/image'
@@ -39,209 +38,204 @@ import { bestAttempt, getDifference, getSportTestCategory, getTestBodyPart, pars
 import { isRecord } from '@/utils/typeGuards'
 
 function App() {
-  const [active, setActive] = useState('Dashboard')
+  const active = useAppStore(s => s.active)
+  const setActive = useAppStore(s => s.setActive)
 
-  const [cloudStatus, setCloudStatus] = useState<'loading' | 'synced' | 'saving' | 'error'>('loading')
+  const cloudStatus = useAppStore(s => s.cloudStatus)
+  const setCloudStatus = useAppStore(s => s.setCloudStatus)
   const cloudStatusRef = useRef(cloudStatus)
   const cloudPushFailed = useRef(false)
-  const [cloudRetry, setCloudRetry] = useState(0)
-  const [cloudErrorMsg, setCloudErrorMsg] = useState<string>('')
+  const cloudRetry = useAppStore(s => s.cloudRetry)
+  const setCloudRetry = useAppStore(s => s.setCloudRetry)
+  const cloudErrorMsg = useAppStore(s => s.cloudErrorMsg)
+  const setCloudErrorMsg = useAppStore(s => s.setCloudErrorMsg)
   const isInitialCloudLoadDone = useRef(false)
   const skipNextCloudPush = useRef(false)
   const sessionStateReady = useRef(false)
   const logoutPending = useRef(false)
   const pullFromCloudRef = useRef<((silent?: boolean) => Promise<void>) | null>(null)
   const completePortalLoginRef = useRef<((athlete: Athlete) => void) | null>(null)
-  const [serverSessionRole, setServerSessionRole] = useState<'coach' | 'player' | null>(null)
-  const [cloudSessionReady, setCloudSessionReady] = useState(false)
-  const [pendingPlayerLoginAthleteId, setPendingPlayerLoginAthleteId] = useState<number | null>(null)
+  const serverSessionRole = useAppStore(s => s.serverSessionRole)
+  const setServerSessionRole = useAppStore(s => s.setServerSessionRole)
+  const cloudSessionReady = useAppStore(s => s.cloudSessionReady)
+  const setCloudSessionReady = useAppStore(s => s.setCloudSessionReady)
+  const pendingPlayerLoginAthleteId = useAppStore(s => s.pendingPlayerLoginAthleteId)
+  const setPendingPlayerLoginAthleteId = useAppStore(s => s.setPendingPlayerLoginAthleteId)
 
   useEffect(() => {
     cloudStatusRef.current = cloudStatus
   }, [cloudStatus])
 
-  const [coachPin, setCoachPin] = useState<string>('')
-  const [coachAuthenticated, setCoachAuthenticated] = useState<boolean>(false)
-  const [roleGateStep, setRoleGateStep] = useState<'select' | 'coach-pin'>('select')
-  const [gateCoachPinInput, setGateCoachPinInput] = useState<string>('')
-  const [gateCoachPinError, setGateCoachPinError] = useState<string>('')
+  const coachPin = useAppStore(s => s.coachPin)
+  const setCoachPin = useAppStore(s => s.setCoachPin)
+  const coachAuthenticated = useAppStore(s => s.coachAuthenticated)
+  const setCoachAuthenticated = useAppStore(s => s.setCoachAuthenticated)
+  const roleGateStep = useAppStore(s => s.roleGateStep)
+  const setRoleGateStep = useAppStore(s => s.setRoleGateStep)
+  const gateCoachPinInput = useAppStore(s => s.gateCoachPinInput)
+  const setGateCoachPinInput = useAppStore(s => s.setGateCoachPinInput)
+  const gateCoachPinError = useAppStore(s => s.gateCoachPinError)
+  const setGateCoachPinError = useAppStore(s => s.setGateCoachPinError)
 
-  const [pinModalOpen, setPinModalOpen] = useState<boolean>(false)
-  const [pinAttemptInput, setPinAttemptInput] = useState<string>('')
-  const [pinError, setPinError] = useState<string>('')
+  const pinModalOpen = useAppStore(s => s.pinModalOpen)
+  const setPinModalOpen = useAppStore(s => s.setPinModalOpen)
+  const pinAttemptInput = useAppStore(s => s.pinAttemptInput)
+  const setPinAttemptInput = useAppStore(s => s.setPinAttemptInput)
+  const pinError = useAppStore(s => s.pinError)
+  const setPinError = useAppStore(s => s.setPinError)
 
-  const [athletes, setAthletes] = useState<Athlete[]>(() =>
-    readStorage<Athlete[]>('rudzik-football-athletes', []).map(withoutAthletePin)
-  )
-  const [arrivals, setArrivals] = useState<Arrival[]>(() => readStorage('rudzik-football-arrivals', []))
-  const [departures, setDepartures] = useState<Departure[]>(() => readStorage('rudzik-football-departures', []))
-  const [positionNeeds, setPositionNeeds] = useState<PositionNeed[]>(() => readStorage('rudzik-football-position-needs', []))
+  const athletes = useAppStore(s => s.athletes)
+  const setAthletes = useAppStore(s => s.setAthletes)
+  const arrivals = useAppStore(s => s.arrivals)
+  const setArrivals = useAppStore(s => s.setArrivals)
+  const departures = useAppStore(s => s.departures)
+  const setDepartures = useAppStore(s => s.setDepartures)
+  const positionNeeds = useAppStore(s => s.positionNeeds)
+  const setPositionNeeds = useAppStore(s => s.setPositionNeeds)
   const approvedTransferIds = useRef(new Set<string>())
   const protectedChangesVersion = useRef(0)
   const submittedArrivalNames = useRef(new Set<string>())
   const submittedDepartureIds = useRef(new Set<number>())
   const lastTransferAthleteId = useRef(0)
   const activeAthletes = athletes.filter(athlete => !athlete.inactive)
-  const [athletePositionFilter, setAthletePositionFilter] =
-    useState<PositionFilter>('Wszyscy')
+  const athletePositionFilter = useAppStore(s => s.athletePositionFilter)
+  const setAthletePositionFilter = useAppStore(s => s.setAthletePositionFilter)
   const displayAthletesByPosition =
     athletePositionFilter === 'Wszyscy'
       ? activeAthletes
       : activeAthletes.filter(athlete => athlete.position === athletePositionFilter)
 
-  const [tests, setTests] = useState<SportTest[]>(() =>
-    readStorage<SportTest[]>('rudzik-football-tests', []).map(test => ({
-      ...test,
-      category: test.category ?? 'physical'
-    }))
-  )
+  const tests = useAppStore(s => s.tests)
+  const setTests = useAppStore(s => s.setTests)
 
-  const [measurements, setMeasurements] = useState<Measurement[]>(() =>
-    readStorage('rudzik-football-measurements', [])
-  )
+  const measurements = useAppStore(s => s.measurements)
+  const setMeasurements = useAppStore(s => s.setMeasurements)
 
-  const [matches, setMatches] = useState<MatchRecord[]>(() =>
-    readStorage<MatchRecord[]>('rudzik-football-matches', []).map(m => ({
-      ...m,
-      status: m.status ?? 'completed'
-    }))
-  )
+  const matches = useAppStore(s => s.matches)
+  const setMatches = useAppStore(s => s.setMatches)
 
-  const [challenges, setChallenges] = useState<Challenge[]>(() =>
-    readStorage('rudzik-football-challenges', [])
-  )
-  const [seasonGoals, setSeasonGoals] = useState<SeasonGoal[]>(() =>
-    readStorage('rudzik-football-season-goals', [])
-  )
+  const challenges = useAppStore(s => s.challenges)
+  const setChallenges = useAppStore(s => s.setChallenges)
+  const seasonGoals = useAppStore(s => s.seasonGoals)
+  const setSeasonGoals = useAppStore(s => s.setSeasonGoals)
 
-  const [trainingNotes, setTrainingNotes] = useState<TrainingNote[]>(() =>
-    readStorage<TrainingNote[]>('rudzik-football-trainings', []).map(item => ({
-      ...item,
-      status: item.status ?? 'completed'
-    }))
-  )
+  const trainingNotes = useAppStore(s => s.trainingNotes)
+  const setTrainingNotes = useAppStore(s => s.setTrainingNotes)
 
-  const [calendarEvents, setCalendarEvents] = useState<CalendarCustomEvent[]>(() =>
-    readStorage('rudzik-football-calendar-events', [])
-  )
+  const calendarEvents = useAppStore(s => s.calendarEvents)
+  const setCalendarEvents = useAppStore(s => s.setCalendarEvents)
 
-  const [playerTrainingSurveys, setPlayerTrainingSurveys] = useState<PlayerTrainingWeekSurvey[]>(() =>
-    readStorage('rudzik-football-player-training-surveys', [])
-  )
+  const playerTrainingSurveys = useAppStore(s => s.playerTrainingSurveys)
+  const setPlayerTrainingSurveys = useAppStore(s => s.setPlayerTrainingSurveys)
 
-  const [weeklyRatings, setWeeklyRatings] = useState<WeeklyRatingRecord[]>(() =>
-    readStorage('rudzik-football-weekly-ratings', [])
-  )
+  const weeklyRatings = useAppStore(s => s.weeklyRatings)
+  const setWeeklyRatings = useAppStore(s => s.setWeeklyRatings)
 
-  const [prevRoundMatchId, setPrevRoundMatchId] = useState<string>(() =>
-    readStorage('rudzik-football-prev-round-match-id', '')
-  )
+  const prevRoundMatchId = useAppStore(s => s.prevRoundMatchId)
+  const setPrevRoundMatchId = useAppStore(s => s.setPrevRoundMatchId)
 
-  const [previewImage, setPreviewImage] = useState<string | null>(null)
+  const previewImage = useAppStore(s => s.previewImage)
+  const setPreviewImage = useAppStore(s => s.setPreviewImage)
 
-  const [individualNorms, setIndividualNorms] = useState<IndividualNorms>(() =>
-    readStorage('rudzik-football-individual-norms', {})
-  )
+  const individualNorms = useAppStore(s => s.individualNorms)
+  const setIndividualNorms = useAppStore(s => s.setIndividualNorms)
 
-  const [asymmetrySettings, setAsymmetrySettings] = useState<AsymmetrySettings>(() => {
-    const saved = readStorage<AsymmetrySettings>(
-      'rudzik-football-asymmetry-settings',
-      DEFAULT_ASYMMETRY_SETTINGS
-    )
+  const asymmetrySettings = useAppStore(s => s.asymmetrySettings)
+  const setAsymmetrySettings = useAppStore(s => s.setAsymmetrySettings)
 
-    if (
-      !Number.isFinite(saved.greenMax) ||
-      !Number.isFinite(saved.yellowMax) ||
-      saved.greenMax < 0 ||
-      saved.yellowMax <= saved.greenMax ||
-      saved.yellowMax > 100
-    ) {
-      return DEFAULT_ASYMMETRY_SETTINGS
-    }
-
-    return saved
-  })
-
-  const [latePenaltyPerSession, setLatePenaltyPerSession] = useState<number>(() => {
-    const saved = readStorage<number>('rudzik-football-late-penalty', DEFAULT_LATE_PENALTY)
-    if (!Number.isFinite(saved) || saved < 0) return DEFAULT_LATE_PENALTY
-    return saved <= 2 ? Math.round(saved * 10) : Math.min(20, saved)
-  })
+  const latePenaltyPerSession = useAppStore(s => s.latePenaltyPerSession)
+  const setLatePenaltyPerSession = useAppStore(s => s.setLatePenaltyPerSession)
 
   // Stan Kalendarza
   const todayIso = new Date().toLocaleDateString('en-CA')
-  const [calMonthDate, setCalMonthDate] = useState<{ year: number; month: number }>(() => {
-    const now = new Date()
-    return { year: now.getFullYear(), month: now.getMonth() }
-  })
-  const [calSelectedDate, setCalSelectedDate] = useState<string>(todayIso)
-  const [calNewType, setCalNewType] = useState<'match' | 'training' | 'briefing' | 'event'>('match')
-  const [calNewTime, setCalNewTime] = useState<string>('18:00')
-  const [calNewTitle, setCalNewTitle] = useState<string>('')
-  const [calNewDesc, setCalNewDesc] = useState<string>('')
-  const [calNewMatchType, setCalNewMatchType] = useState<'league' | 'friendly'>('league')
-  const [calNewMeetingTime, setCalNewMeetingTime] = useState<string>('')
-  const [calNewLocation, setCalNewLocation] = useState<string>('')
+  const calMonthDate = useAppStore(s => s.calMonthDate)
+  const setCalMonthDate = useAppStore(s => s.setCalMonthDate)
+  const calSelectedDate = useAppStore(s => s.calSelectedDate)
+  const setCalSelectedDate = useAppStore(s => s.setCalSelectedDate)
+  const calNewType = useAppStore(s => s.calNewType)
+  const setCalNewType = useAppStore(s => s.setCalNewType)
+  const calNewTime = useAppStore(s => s.calNewTime)
+  const setCalNewTime = useAppStore(s => s.setCalNewTime)
+  const calNewTitle = useAppStore(s => s.calNewTitle)
+  const setCalNewTitle = useAppStore(s => s.setCalNewTitle)
+  const calNewDesc = useAppStore(s => s.calNewDesc)
+  const setCalNewDesc = useAppStore(s => s.setCalNewDesc)
+  const calNewMatchType = useAppStore(s => s.calNewMatchType)
+  const setCalNewMatchType = useAppStore(s => s.setCalNewMatchType)
+  const calNewMeetingTime = useAppStore(s => s.calNewMeetingTime)
+  const setCalNewMeetingTime = useAppStore(s => s.setCalNewMeetingTime)
+  const calNewLocation = useAppStore(s => s.calNewLocation)
+  const setCalNewLocation = useAppStore(s => s.setCalNewLocation)
 
-  const [seasonMatchFilter, setSeasonMatchFilter] = useState<'all' | 'league' | 'friendly'>('all')
-  const [seasonShowPlayersWithoutAppearances, setSeasonShowPlayersWithoutAppearances] = useState(false)
-  const [seasonStatsEditorAthleteId, setSeasonStatsEditorAthleteId] = useState<number | null>(null)
-  const [seasonStatsDrafts, setSeasonStatsDrafts] = useState<Record<number, SeasonMatchStatDraft>>({})
-  const [formSubTab, setFormSubTab] = useState<'week' | 'ranking' | 'history'>('week')
-  const [ratingModalAthleteId, setRatingModalAthleteId] = useState<number | null>(null)
+  const seasonMatchFilter = useAppStore(s => s.seasonMatchFilter)
+  const setSeasonMatchFilter = useAppStore(s => s.setSeasonMatchFilter)
+  const seasonShowPlayersWithoutAppearances = useAppStore(s => s.seasonShowPlayersWithoutAppearances)
+  const setSeasonShowPlayersWithoutAppearances = useAppStore(s => s.setSeasonShowPlayersWithoutAppearances)
+  const seasonStatsEditorAthleteId = useAppStore(s => s.seasonStatsEditorAthleteId)
+  const setSeasonStatsEditorAthleteId = useAppStore(s => s.setSeasonStatsEditorAthleteId)
+  const seasonStatsDrafts = useAppStore(s => s.seasonStatsDrafts)
+  const setSeasonStatsDrafts = useAppStore(s => s.setSeasonStatsDrafts)
+  const formSubTab = useAppStore(s => s.formSubTab)
+  const setFormSubTab = useAppStore(s => s.setFormSubTab)
+  const ratingModalAthleteId = useAppStore(s => s.ratingModalAthleteId)
+  const setRatingModalAthleteId = useAppStore(s => s.setRatingModalAthleteId)
 
-  const [surveyMode, setSurveyMode] = useState<boolean>(() => {
-    const params = new URLSearchParams(window.location.search)
-    return params.has('ankieta') || params.has('wyzwanie') || params.has('zawodnik') || params.has('rating')
-  })
-  const [playerPortalTab, setPlayerPortalTab] = useState<'calendar' | 'match' | 'trainingWeek' | 'challenge' | 'goals' | 'rating' | 'tests'>(() => {
-    const params = new URLSearchParams(window.location.search)
-    if (params.has('wyzwanie')) return 'challenge'
-    if (params.has('rating')) return 'rating'
-    return 'calendar'
-  })
+  const surveyMode = useAppStore(s => s.surveyMode)
+  const setSurveyMode = useAppStore(s => s.setSurveyMode)
+  const playerPortalTab = useAppStore(s => s.playerPortalTab)
+  const setPlayerPortalTab = useAppStore(s => s.setPlayerPortalTab)
 
-  const [portalLoginAthleteId, setPortalLoginAthleteId] = useState<string>('')
-  const [portalLoginPinInput, setPortalLoginPinInput] = useState<string>('')
-  const [loggedInAthleteId, setLoggedInAthleteId] = useState<number | null>(null)
+  const portalLoginAthleteId = useAppStore(s => s.portalLoginAthleteId)
+  const setPortalLoginAthleteId = useAppStore(s => s.setPortalLoginAthleteId)
+  const portalLoginPinInput = useAppStore(s => s.portalLoginPinInput)
+  const setPortalLoginPinInput = useAppStore(s => s.setPortalLoginPinInput)
+  const loggedInAthleteId = useAppStore(s => s.loggedInAthleteId)
+  const setLoggedInAthleteId = useAppStore(s => s.setLoggedInAthleteId)
   const returnToPlay = useReturnToPlay(serverSessionRole, loggedInAthleteId)
-  const [showReturnToPlay, setShowReturnToPlay] = useState(false)
+  const showReturnToPlay = useAppStore(s => s.showReturnToPlay)
+  const setShowReturnToPlay = useAppStore(s => s.setShowReturnToPlay)
   const injuredAthletes = new Set(returnToPlay.records
     .filter(record => (record.data.status === 'Wyłączony całkowicie' || record.data.status === 'Trening indywidualny') &&
       activeAthletes.some(athlete => athlete.id === record.athlete_id))
     .map(record => record.athlete_id)).size
-  const [portalLoginError, setPortalLoginError] = useState<string>('')
-  const [statsConsentModalMode, setStatsConsentModalMode] = useState<'gate' | 'read' | null>(null)
-  const [pendingStatsConsentAthleteId, setPendingStatsConsentAthleteId] = useState<number | null>(null)
-  const [statsConsentChecked, setStatsConsentChecked] = useState(false)
-  const [statsConsentModalError, setStatsConsentModalError] = useState('')
-  const [playerDisplayNameDraft, setPlayerDisplayNameDraft] = useState('')
-  const [playerShirtNumberDraft, setPlayerShirtNumberDraft] = useState('')
-  const [selectedAvatarBodyPart, setSelectedAvatarBodyPart] = useState<AvatarBodyPart | null>(null)
-  const [seasonGoalDraft, setSeasonGoalDraft] = useState<SeasonGoalDraft>({
-    goals: '',
-    assists: '',
-    matches: '',
-    minutes: '',
-    wins: '',
-    cleanSheets: ''
-  })
-  const [seasonGoalSearch, setSeasonGoalSearch] = useState('')
-  const [seasonGoalStatusFilter, setSeasonGoalStatusFilter] =
-    useState<'all' | 'in-progress' | 'completed'>('all')
-  const [seasonGoalPositionFilter, setSeasonGoalPositionFilter] =
-    useState<PositionFilter>('Wszyscy')
+  const portalLoginError = useAppStore(s => s.portalLoginError)
+  const setPortalLoginError = useAppStore(s => s.setPortalLoginError)
+  const statsConsentModalMode = useAppStore(s => s.statsConsentModalMode)
+  const setStatsConsentModalMode = useAppStore(s => s.setStatsConsentModalMode)
+  const pendingStatsConsentAthleteId = useAppStore(s => s.pendingStatsConsentAthleteId)
+  const setPendingStatsConsentAthleteId = useAppStore(s => s.setPendingStatsConsentAthleteId)
+  const statsConsentChecked = useAppStore(s => s.statsConsentChecked)
+  const setStatsConsentChecked = useAppStore(s => s.setStatsConsentChecked)
+  const statsConsentModalError = useAppStore(s => s.statsConsentModalError)
+  const setStatsConsentModalError = useAppStore(s => s.setStatsConsentModalError)
+  const playerDisplayNameDraft = useAppStore(s => s.playerDisplayNameDraft)
+  const setPlayerDisplayNameDraft = useAppStore(s => s.setPlayerDisplayNameDraft)
+  const playerShirtNumberDraft = useAppStore(s => s.playerShirtNumberDraft)
+  const setPlayerShirtNumberDraft = useAppStore(s => s.setPlayerShirtNumberDraft)
+  const selectedAvatarBodyPart = useAppStore(s => s.selectedAvatarBodyPart)
+  const setSelectedAvatarBodyPart = useAppStore(s => s.setSelectedAvatarBodyPart)
+  const seasonGoalDraft = useAppStore(s => s.seasonGoalDraft)
+  const setSeasonGoalDraft = useAppStore(s => s.setSeasonGoalDraft)
+  const seasonGoalSearch = useAppStore(s => s.seasonGoalSearch)
+  const setSeasonGoalSearch = useAppStore(s => s.setSeasonGoalSearch)
+  const seasonGoalStatusFilter = useAppStore(s => s.seasonGoalStatusFilter)
+  const setSeasonGoalStatusFilter = useAppStore(s => s.setSeasonGoalStatusFilter)
+  const seasonGoalPositionFilter = useAppStore(s => s.seasonGoalPositionFilter)
+  const setSeasonGoalPositionFilter = useAppStore(s => s.setSeasonGoalPositionFilter)
   const seasonGoalDraftLoadedFor = useRef<number | null>(null)
 
-  const [surveyMatchId, setSurveyMatchId] = useState<string>(() => {
-    const params = new URLSearchParams(window.location.search)
-    return params.get('ankieta') ?? ''
-  })
-  const [surveyGameRating, setSurveyGameRating] = useState<number>(7)
-  const [surveyEngagement, setSurveyEngagement] = useState<number>(8)
-  const [surveyFatigue, setSurveyFatigue] = useState<number>(7)
-  const [surveyPlayerNote, setSurveyPlayerNote] = useState<string>('')
-  const [toast, setToast] = useState<{ message: string; kind: 'success' | 'warning' } | null>(null)
+  const surveyMatchId = useAppStore(s => s.surveyMatchId)
+  const setSurveyMatchId = useAppStore(s => s.setSurveyMatchId)
+  const surveyGameRating = useAppStore(s => s.surveyGameRating)
+  const setSurveyGameRating = useAppStore(s => s.setSurveyGameRating)
+  const surveyEngagement = useAppStore(s => s.surveyEngagement)
+  const setSurveyEngagement = useAppStore(s => s.setSurveyEngagement)
+  const surveyFatigue = useAppStore(s => s.surveyFatigue)
+  const setSurveyFatigue = useAppStore(s => s.setSurveyFatigue)
+  const surveyPlayerNote = useAppStore(s => s.surveyPlayerNote)
+  const setSurveyPlayerNote = useAppStore(s => s.setSurveyPlayerNote)
+  const toast = useAppStore(s => s.toast)
+  const setToast = useAppStore(s => s.setToast)
   const toastTimer = useRef<number | null>(null)
 
   function closeToast() {
@@ -309,174 +303,235 @@ function App() {
     )
   }
 
-  const [playerTrainWeekStart, setPlayerTrainWeekStart] = useState<string>(getCurrentMondayDate)
-  const [playerSessionDrafts, setPlayerSessionDrafts] = useState<
-    Record<number, { engagement: number; note: string }>
-  >({})
+  const playerTrainWeekStart = useAppStore(s => s.playerTrainWeekStart)
+  const setPlayerTrainWeekStart = useAppStore(s => s.setPlayerTrainWeekStart)
+  const playerSessionDrafts = useAppStore(s => s.playerSessionDrafts)
+  const setPlayerSessionDrafts = useAppStore(s => s.setPlayerSessionDrafts)
 
-  const [playerOpenTestEntryId, setPlayerOpenTestEntryId] = useState<number | null>(null)
-  const [playerTestDateInput, setPlayerTestDateInput] = useState<string>(new Date().toLocaleDateString('en-CA'))
-  const [playerTestAttemptsInput, setPlayerTestAttemptsInput] = useState<string>('')
-  const [playerTestLeftInput, setPlayerTestLeftInput] = useState<string>('')
-  const [playerTestRightInput, setPlayerTestRightInput] = useState<string>('')
+  const playerOpenTestEntryId = useAppStore(s => s.playerOpenTestEntryId)
+  const setPlayerOpenTestEntryId = useAppStore(s => s.setPlayerOpenTestEntryId)
+  const playerTestDateInput = useAppStore(s => s.playerTestDateInput)
+  const setPlayerTestDateInput = useAppStore(s => s.setPlayerTestDateInput)
+  const playerTestAttemptsInput = useAppStore(s => s.playerTestAttemptsInput)
+  const setPlayerTestAttemptsInput = useAppStore(s => s.setPlayerTestAttemptsInput)
+  const playerTestLeftInput = useAppStore(s => s.playerTestLeftInput)
+  const setPlayerTestLeftInput = useAppStore(s => s.setPlayerTestLeftInput)
+  const playerTestRightInput = useAppStore(s => s.playerTestRightInput)
+  const setPlayerTestRightInput = useAppStore(s => s.setPlayerTestRightInput)
 
-  const [playerChallengeId, setPlayerChallengeId] = useState<string>(() => {
-    const params = new URLSearchParams(window.location.search)
-    return params.get('wyzwanie') ?? ''
-  })
-  const [playerChallengeValue, setPlayerChallengeValue] = useState<string>('')
-  const [playerChallengeCompleted, setPlayerChallengeCompleted] = useState<boolean>(true)
-  const [playerChallengePhoto, setPlayerChallengePhoto] = useState<string | undefined>(undefined)
-  const [playerChallengeNote, setPlayerChallengeNote] = useState<string>('')
+  const playerChallengeId = useAppStore(s => s.playerChallengeId)
+  const setPlayerChallengeId = useAppStore(s => s.setPlayerChallengeId)
+  const playerChallengeValue = useAppStore(s => s.playerChallengeValue)
+  const setPlayerChallengeValue = useAppStore(s => s.setPlayerChallengeValue)
+  const playerChallengeCompleted = useAppStore(s => s.playerChallengeCompleted)
+  const setPlayerChallengeCompleted = useAppStore(s => s.setPlayerChallengeCompleted)
+  const playerChallengePhoto = useAppStore(s => s.playerChallengePhoto)
+  const setPlayerChallengePhoto = useAppStore(s => s.setPlayerChallengePhoto)
+  const playerChallengeNote = useAppStore(s => s.playerChallengeNote)
+  const setPlayerChallengeNote = useAppStore(s => s.setPlayerChallengeNote)
 
-  const [weekStartInput, setWeekStartInput] = useState<string>(getCurrentMondayDate)
-  const [weekEndInput, setWeekEndInput] = useState<string>(getCurrentSundayDate)
-  const [weekManualPlannedSessions, setWeekManualPlannedSessions] = useState<number | null>(null)
-  const [weekForceWinterMode, setWeekForceWinterMode] = useState<boolean | null>(null)
-  const [weekLabelInput, setWeekLabelInput] = useState<string>('')
-  const [weekDraftAttended, setWeekDraftAttended] = useState<Record<number, number>>({})
-  const [weekDraftLateCount, setWeekDraftLateCount] = useState<Record<number, number>>({})
-  const [weekDraftWinsCount, setWeekDraftWinsCount] = useState<Record<number, number>>({})
-  const [weekDraftGameScore, setWeekDraftGameScore] = useState<Record<number, number>>({})
-  const [weekDraftEngagementScore, setWeekDraftEngagementScore] = useState<Record<number, number>>({})
-  const [weekDraftBeyondBonus, setWeekDraftBeyondBonus] = useState<Record<number, number>>({})
-  const [weekDraftCoachAdj, setWeekDraftCoachAdj] = useState<Record<number, number>>({})
-  const [weekDraftFeedback, setWeekDraftFeedback] = useState<Record<number, string>>({})
+  const weekStartInput = useAppStore(s => s.weekStartInput)
+  const setWeekStartInput = useAppStore(s => s.setWeekStartInput)
+  const weekEndInput = useAppStore(s => s.weekEndInput)
+  const setWeekEndInput = useAppStore(s => s.setWeekEndInput)
+  const weekManualPlannedSessions = useAppStore(s => s.weekManualPlannedSessions)
+  const setWeekManualPlannedSessions = useAppStore(s => s.setWeekManualPlannedSessions)
+  const weekForceWinterMode = useAppStore(s => s.weekForceWinterMode)
+  const setWeekForceWinterMode = useAppStore(s => s.setWeekForceWinterMode)
+  const weekLabelInput = useAppStore(s => s.weekLabelInput)
+  const setWeekLabelInput = useAppStore(s => s.setWeekLabelInput)
+  const weekDraftAttended = useAppStore(s => s.weekDraftAttended)
+  const setWeekDraftAttended = useAppStore(s => s.setWeekDraftAttended)
+  const weekDraftLateCount = useAppStore(s => s.weekDraftLateCount)
+  const setWeekDraftLateCount = useAppStore(s => s.setWeekDraftLateCount)
+  const weekDraftWinsCount = useAppStore(s => s.weekDraftWinsCount)
+  const setWeekDraftWinsCount = useAppStore(s => s.setWeekDraftWinsCount)
+  const weekDraftGameScore = useAppStore(s => s.weekDraftGameScore)
+  const setWeekDraftGameScore = useAppStore(s => s.setWeekDraftGameScore)
+  const weekDraftEngagementScore = useAppStore(s => s.weekDraftEngagementScore)
+  const setWeekDraftEngagementScore = useAppStore(s => s.setWeekDraftEngagementScore)
+  const weekDraftBeyondBonus = useAppStore(s => s.weekDraftBeyondBonus)
+  const setWeekDraftBeyondBonus = useAppStore(s => s.setWeekDraftBeyondBonus)
+  const weekDraftCoachAdj = useAppStore(s => s.weekDraftCoachAdj)
+  const setWeekDraftCoachAdj = useAppStore(s => s.setWeekDraftCoachAdj)
+  const weekDraftFeedback = useAppStore(s => s.weekDraftFeedback)
+  const setWeekDraftFeedback = useAppStore(s => s.setWeekDraftFeedback)
 
-  const [chTitle, setChTitle] = useState('')
-  const [chDescription, setChDescription] = useState('')
-  const [chStartDate, setChStartDate] = useState(new Date().toLocaleDateString('en-CA'))
-  const [chEndDate, setChEndDate] = useState(() => {
-    const d = new Date()
-    d.setDate(d.getDate() + 7)
-    return d.toLocaleDateString('en-CA')
-  })
-  const [chMode, setChMode] = useState<'metric' | 'completion'>('metric')
-  const [chUnit, setChUnit] = useState('min')
-  const [chDirection, setChDirection] = useState<'higher' | 'lower'>('lower')
-  const [chRequirePhoto, setChRequirePhoto] = useState<boolean>(true)
+  const chTitle = useAppStore(s => s.chTitle)
+  const setChTitle = useAppStore(s => s.setChTitle)
+  const chDescription = useAppStore(s => s.chDescription)
+  const setChDescription = useAppStore(s => s.setChDescription)
+  const chStartDate = useAppStore(s => s.chStartDate)
+  const setChStartDate = useAppStore(s => s.setChStartDate)
+  const chEndDate = useAppStore(s => s.chEndDate)
+  const setChEndDate = useAppStore(s => s.setChEndDate)
+  const chMode = useAppStore(s => s.chMode)
+  const setChMode = useAppStore(s => s.setChMode)
+  const chUnit = useAppStore(s => s.chUnit)
+  const setChUnit = useAppStore(s => s.setChUnit)
+  const chDirection = useAppStore(s => s.chDirection)
+  const setChDirection = useAppStore(s => s.setChDirection)
+  const chRequirePhoto = useAppStore(s => s.chRequirePhoto)
+  const setChRequirePhoto = useAppStore(s => s.setChRequirePhoto)
 
-  const [coachChEntryAthleteId, setCoachChEntryAthleteId] = useState<Record<number, string>>({})
-  const [coachChEntryValue, setCoachChEntryValue] = useState<Record<number, string>>({})
+  const coachChEntryAthleteId = useAppStore(s => s.coachChEntryAthleteId)
+  const setCoachChEntryAthleteId = useAppStore(s => s.setCoachChEntryAthleteId)
+  const coachChEntryValue = useAppStore(s => s.coachChEntryValue)
+  const setCoachChEntryValue = useAppStore(s => s.setCoachChEntryValue)
 
-  const [name, setName] = useState('')
-  const [position, setPosition] = useState('Napastnik')
-  const [athletePinInput, setAthletePinInput] = useState('')
-  const [editingId, setEditingId] = useState<number | null>(null)
-  const [selectedAthlete, setSelectedAthlete] = useState<Athlete | null>(null)
+  const name = useAppStore(s => s.name)
+  const setName = useAppStore(s => s.setName)
+  const position = useAppStore(s => s.position)
+  const setPosition = useAppStore(s => s.setPosition)
+  const athletePinInput = useAppStore(s => s.athletePinInput)
+  const setAthletePinInput = useAppStore(s => s.setAthletePinInput)
+  const editingId = useAppStore(s => s.editingId)
+  const setEditingId = useAppStore(s => s.setEditingId)
+  const selectedAthlete = useAppStore(s => s.selectedAthlete)
+  const setSelectedAthlete = useAppStore(s => s.setSelectedAthlete)
 
-  const [testName, setTestName] = useState('')
-  const [testUnit, setTestUnit] = useState('')
-  const [testDirection, setTestDirection] = useState<'higher' | 'lower'>('higher')
-  const [testType, setTestType] = useState<'single' | 'bilateral'>('single')
-  const [testTeamNorm, setTestTeamNorm] = useState('')
-  const [testAllowPlayerEntry, setTestAllowPlayerEntry] = useState<boolean>(false)
-  const [testBodyPart, setTestBodyPart] = useState<TestBodyPart | ''>('')
-  const [editingTestId, setEditingTestId] = useState<number | null>(null)
-  const [rastOpen, setRastOpen] = useState(false)
+  const testName = useAppStore(s => s.testName)
+  const setTestName = useAppStore(s => s.setTestName)
+  const testUnit = useAppStore(s => s.testUnit)
+  const setTestUnit = useAppStore(s => s.setTestUnit)
+  const testDirection = useAppStore(s => s.testDirection)
+  const setTestDirection = useAppStore(s => s.setTestDirection)
+  const testType = useAppStore(s => s.testType)
+  const setTestType = useAppStore(s => s.setTestType)
+  const testTeamNorm = useAppStore(s => s.testTeamNorm)
+  const setTestTeamNorm = useAppStore(s => s.setTestTeamNorm)
+  const testAllowPlayerEntry = useAppStore(s => s.testAllowPlayerEntry)
+  const setTestAllowPlayerEntry = useAppStore(s => s.setTestAllowPlayerEntry)
+  const testBodyPart = useAppStore(s => s.testBodyPart)
+  const setTestBodyPart = useAppStore(s => s.setTestBodyPart)
+  const editingTestId = useAppStore(s => s.editingTestId)
+  const setEditingTestId = useAppStore(s => s.setEditingTestId)
+  const rastOpen = useAppStore(s => s.rastOpen)
+  const setRastOpen = useAppStore(s => s.setRastOpen)
   const rastSavePending = useRef(false)
 
-  const [testCategoryView, setTestCategoryView] = useState<TestCategoryFilter>('all')
-  const [testFormCategory, setTestFormCategory] = useState<SportTestCategory>('speed')
-  const [measurementCategoryFilter, setMeasurementCategoryFilter] =
-    useState<TestCategoryFilter>('all')
-  const [athleteTestCategoryFilter, setAthleteTestCategoryFilter] =
-    useState<TestCategoryFilter>('all')
-  const [playerTestCategoryFilter, setPlayerTestCategoryFilter] =
-    useState<TestCategoryFilter>('all')
+  const testCategoryView = useAppStore(s => s.testCategoryView)
+  const setTestCategoryView = useAppStore(s => s.setTestCategoryView)
+  const testFormCategory = useAppStore(s => s.testFormCategory)
+  const setTestFormCategory = useAppStore(s => s.setTestFormCategory)
+  const measurementCategoryFilter = useAppStore(s => s.measurementCategoryFilter)
+  const setMeasurementCategoryFilter = useAppStore(s => s.setMeasurementCategoryFilter)
+  const athleteTestCategoryFilter = useAppStore(s => s.athleteTestCategoryFilter)
+  const setAthleteTestCategoryFilter = useAppStore(s => s.setAthleteTestCategoryFilter)
+  const playerTestCategoryFilter = useAppStore(s => s.playerTestCategoryFilter)
+  const setPlayerTestCategoryFilter = useAppStore(s => s.setPlayerTestCategoryFilter)
 
-  const [analyticsSection, setAnalyticsSection] =
-    useState<AnalyticsSection>(null)
+  const analyticsSection = useAppStore(s => s.analyticsSection)
+  const setAnalyticsSection = useAppStore(s => s.setAnalyticsSection)
 
-  const [measurementTestId, setMeasurementTestId] = useState('')
-  const [measurementDate, setMeasurementDate] = useState(
-    new Date().toLocaleDateString('en-CA')
-  )
-  const [attemptsInput, setAttemptsInput] = useState('')
-  const [leftAttemptsInput, setLeftAttemptsInput] = useState('')
-  const [rightAttemptsInput, setRightAttemptsInput] = useState('')
+  const measurementTestId = useAppStore(s => s.measurementTestId)
+  const setMeasurementTestId = useAppStore(s => s.setMeasurementTestId)
+  const measurementDate = useAppStore(s => s.measurementDate)
+  const setMeasurementDate = useAppStore(s => s.setMeasurementDate)
+  const attemptsInput = useAppStore(s => s.attemptsInput)
+  const setAttemptsInput = useAppStore(s => s.setAttemptsInput)
+  const leftAttemptsInput = useAppStore(s => s.leftAttemptsInput)
+  const setLeftAttemptsInput = useAppStore(s => s.setLeftAttemptsInput)
+  const rightAttemptsInput = useAppStore(s => s.rightAttemptsInput)
+  const setRightAttemptsInput = useAppStore(s => s.setRightAttemptsInput)
 
   // Zakładki w module Mecze + Okienko modalne po kliknięciu zawodnika
-  const [matchesSubTab, setMatchesSubTab] = useState<'list' | 'builder' | 'summary'>('list')
-  const [matchModalAthleteId, setMatchModalAthleteId] = useState<number | null>(null)
+  const matchesSubTab = useAppStore(s => s.matchesSubTab)
+  const setMatchesSubTab = useAppStore(s => s.setMatchesSubTab)
+  const matchModalAthleteId = useAppStore(s => s.matchModalAthleteId)
+  const setMatchModalAthleteId = useAppStore(s => s.setMatchModalAthleteId)
 
-  const [summaryStartDate, setSummaryStartDate] = useState(() => {
-    const today = new Date().toLocaleDateString('en-CA')
-    return `${today.slice(0, 7)}-01`
-  })
-  const [summaryEndDate, setSummaryEndDate] = useState(() => new Date().toLocaleDateString('en-CA'))
-  const [summaryFormation, setSummaryFormation] = useState('1-4-3-3')
-  const [summaryResultInput, setSummaryResultInput] = useState('')
-  const [summaryDraft, setSummaryDraft] = useState<MatchPeriodSummaryDraft | null>(null)
-  const [summaryError, setSummaryError] = useState('')
+  const summaryStartDate = useAppStore(s => s.summaryStartDate)
+  const setSummaryStartDate = useAppStore(s => s.setSummaryStartDate)
+  const summaryEndDate = useAppStore(s => s.summaryEndDate)
+  const setSummaryEndDate = useAppStore(s => s.setSummaryEndDate)
+  const summaryFormation = useAppStore(s => s.summaryFormation)
+  const setSummaryFormation = useAppStore(s => s.setSummaryFormation)
+  const summaryResultInput = useAppStore(s => s.summaryResultInput)
+  const setSummaryResultInput = useAppStore(s => s.setSummaryResultInput)
+  const summaryDraft = useAppStore(s => s.summaryDraft)
+  const setSummaryDraft = useAppStore(s => s.setSummaryDraft)
+  const summaryError = useAppStore(s => s.summaryError)
+  const setSummaryError = useAppStore(s => s.setSummaryError)
 
-  const [matchDate, setMatchDate] = useState(new Date().toLocaleDateString('en-CA'))
-  const [matchTime, setMatchTime] = useState('15:00')
-  const [matchMeetingTime, setMatchMeetingTime] = useState('')
-  const [matchLocation, setMatchLocation] = useState('')
-  const [matchType, setMatchType] = useState<'league' | 'friendly'>('league')
-  const [matchTypeFilter, setMatchTypeFilter] = useState<'all' | 'league' | 'friendly'>('all')
-  const [matchOpponent, setMatchOpponent] = useState('')
-  const [matchResult, setMatchResult] = useState('')
-  const [matchFormation, setMatchFormation] = useState<string>('1-4-3-3')
-  const [matchStatus, setMatchStatus] = useState<'planned' | 'completed'>('planned')
-  const [matchCoachNote, setMatchCoachNote] = useState('')
-  const [editingMatchId, setEditingMatchId] = useState<number | null>(null)
-  const [activePitchSlotId, setActivePitchSlotId] = useState<string | null>('st')
-  const [newTacticalInputByPlayer, setNewTacticalInputByPlayer] = useState<Record<number, string>>({})
+  const matchDate = useAppStore(s => s.matchDate)
+  const setMatchDate = useAppStore(s => s.setMatchDate)
+  const matchTime = useAppStore(s => s.matchTime)
+  const setMatchTime = useAppStore(s => s.setMatchTime)
+  const matchMeetingTime = useAppStore(s => s.matchMeetingTime)
+  const setMatchMeetingTime = useAppStore(s => s.setMatchMeetingTime)
+  const matchLocation = useAppStore(s => s.matchLocation)
+  const setMatchLocation = useAppStore(s => s.setMatchLocation)
+  const matchType = useAppStore(s => s.matchType)
+  const setMatchType = useAppStore(s => s.setMatchType)
+  const matchTypeFilter = useAppStore(s => s.matchTypeFilter)
+  const setMatchTypeFilter = useAppStore(s => s.setMatchTypeFilter)
+  const matchOpponent = useAppStore(s => s.matchOpponent)
+  const setMatchOpponent = useAppStore(s => s.setMatchOpponent)
+  const matchResult = useAppStore(s => s.matchResult)
+  const setMatchResult = useAppStore(s => s.setMatchResult)
+  const matchFormation = useAppStore(s => s.matchFormation)
+  const setMatchFormation = useAppStore(s => s.setMatchFormation)
+  const matchStatus = useAppStore(s => s.matchStatus)
+  const setMatchStatus = useAppStore(s => s.setMatchStatus)
+  const matchCoachNote = useAppStore(s => s.matchCoachNote)
+  const setMatchCoachNote = useAppStore(s => s.setMatchCoachNote)
+  const editingMatchId = useAppStore(s => s.editingMatchId)
+  const setEditingMatchId = useAppStore(s => s.setEditingMatchId)
+  const activePitchSlotId = useAppStore(s => s.activePitchSlotId)
+  const setActivePitchSlotId = useAppStore(s => s.setActivePitchSlotId)
+  const newTacticalInputByPlayer = useAppStore(s => s.newTacticalInputByPlayer)
+  const setNewTacticalInputByPlayer = useAppStore(s => s.setNewTacticalInputByPlayer)
 
-  const [matchDraftStats, setMatchDraftStats] = useState<
-    Record<
-      number,
-      {
-        played: boolean
-        role: 'starter' | 'bench'
-        pitchSlotId?: string
-        pitchRoleLabel?: string
-        minutes: string
-        goals: string
-        goalBodyParts: Array<GoalBodyPart | null>
-        assists: string
-        cleanSheet: boolean
-        coachGame: string
-        coachEngagement: string
-        beyondBonus: string
-        coachPlayerNote: string
-        tacticalInstructions: TacticalInstruction[]
-        showTacticalToPlayer: boolean
-      }
-    >
-  >({})
+  const matchDraftStats = useAppStore(s => s.matchDraftStats)
+  const setMatchDraftStats = useAppStore(s => s.setMatchDraftStats)
 
-  const [editingMatchNoteId, setEditingMatchNoteId] = useState<number | null>(null)
-  const [editingMatchNoteText, setEditingMatchNoteText] = useState<string>('')
-  const [postMatchCommentTarget, setPostMatchCommentTarget] = useState<{
-    matchId: number
-    athleteId: number
-  } | null>(null)
-  const [postMatchCommentDraft, setPostMatchCommentDraft] = useState('')
+  const editingMatchNoteId = useAppStore(s => s.editingMatchNoteId)
+  const setEditingMatchNoteId = useAppStore(s => s.setEditingMatchNoteId)
+  const editingMatchNoteText = useAppStore(s => s.editingMatchNoteText)
+  const setEditingMatchNoteText = useAppStore(s => s.setEditingMatchNoteText)
+  const postMatchCommentTarget = useAppStore(s => s.postMatchCommentTarget)
+  const setPostMatchCommentTarget = useAppStore(s => s.setPostMatchCommentTarget)
+  const postMatchCommentDraft = useAppStore(s => s.postMatchCommentDraft)
+  const setPostMatchCommentDraft = useAppStore(s => s.setPostMatchCommentDraft)
 
-  const [batchWeekMonday, setBatchWeekMonday] = useState<string>(getCurrentMondayDate)
-  const [batchTrainingsCount, setBatchTrainingsCount] = useState<number>(1)
+  const batchWeekMonday = useAppStore(s => s.batchWeekMonday)
+  const setBatchWeekMonday = useAppStore(s => s.setBatchWeekMonday)
+  const batchTrainingsCount = useAppStore(s => s.batchTrainingsCount)
+  const setBatchTrainingsCount = useAppStore(s => s.setBatchTrainingsCount)
 
-  const [trainingDate, setTrainingDate] = useState(new Date().toLocaleDateString('en-CA'))
-  const [trainingTime, setTrainingTime] = useState('18:30')
-  const [trainingTitle, setTrainingTitle] = useState('')
-  const [trainingStatus, setTrainingStatus] = useState<'planned' | 'completed'>('planned')
-  const [trainingIntro, setTrainingIntro] = useState('')
-  const [trainingMain, setTrainingMain] = useState('')
-  const [trainingClosing, setTrainingClosing] = useState('')
-  const [trainingDescriptive, setTrainingDescriptive] = useState('')
-  const [trainingImages, setTrainingImages] = useState<string[]>([])
-  const [trainingRating, setTrainingRating] = useState<number>(8)
-  const [trainingComment, setTrainingComment] = useState('')
-  const [trainingWinningEnabled, setTrainingWinningEnabled] = useState<boolean>(false)
-  const [trainingWinningLabel, setTrainingWinningLabel] = useState<string>('')
-  const [editingTrainingId, setEditingTrainingId] = useState<number | null>(null)
-  const [trainingCoachTab, setTrainingCoachTab] = useState<'list' | 'manage'>('list')
-  const [trainingDraftAttendance, setTrainingDraftAttendance] = useState<
-    Record<number, { present: boolean; late: boolean; winner: boolean; coachEngagement: number }>
-  >({})
+  const trainingDate = useAppStore(s => s.trainingDate)
+  const setTrainingDate = useAppStore(s => s.setTrainingDate)
+  const trainingTime = useAppStore(s => s.trainingTime)
+  const setTrainingTime = useAppStore(s => s.setTrainingTime)
+  const trainingTitle = useAppStore(s => s.trainingTitle)
+  const setTrainingTitle = useAppStore(s => s.setTrainingTitle)
+  const trainingStatus = useAppStore(s => s.trainingStatus)
+  const setTrainingStatus = useAppStore(s => s.setTrainingStatus)
+  const trainingIntro = useAppStore(s => s.trainingIntro)
+  const setTrainingIntro = useAppStore(s => s.setTrainingIntro)
+  const trainingMain = useAppStore(s => s.trainingMain)
+  const setTrainingMain = useAppStore(s => s.setTrainingMain)
+  const trainingClosing = useAppStore(s => s.trainingClosing)
+  const setTrainingClosing = useAppStore(s => s.setTrainingClosing)
+  const trainingDescriptive = useAppStore(s => s.trainingDescriptive)
+  const setTrainingDescriptive = useAppStore(s => s.setTrainingDescriptive)
+  const trainingImages = useAppStore(s => s.trainingImages)
+  const setTrainingImages = useAppStore(s => s.setTrainingImages)
+  const trainingRating = useAppStore(s => s.trainingRating)
+  const setTrainingRating = useAppStore(s => s.setTrainingRating)
+  const trainingComment = useAppStore(s => s.trainingComment)
+  const setTrainingComment = useAppStore(s => s.setTrainingComment)
+  const trainingWinningEnabled = useAppStore(s => s.trainingWinningEnabled)
+  const setTrainingWinningEnabled = useAppStore(s => s.setTrainingWinningEnabled)
+  const trainingWinningLabel = useAppStore(s => s.trainingWinningLabel)
+  const setTrainingWinningLabel = useAppStore(s => s.setTrainingWinningLabel)
+  const editingTrainingId = useAppStore(s => s.editingTrainingId)
+  const setEditingTrainingId = useAppStore(s => s.setEditingTrainingId)
+  const trainingCoachTab = useAppStore(s => s.trainingCoachTab)
+  const setTrainingCoachTab = useAppStore(s => s.setTrainingCoachTab)
+  const trainingDraftAttendance = useAppStore(s => s.trainingDraftAttendance)
+  const setTrainingDraftAttendance = useAppStore(s => s.setTrainingDraftAttendance)
 
   function applyCloudPayload(parsed: Record<string, unknown>, includeTransfers = false) {
     skipNextCloudPush.current = true
