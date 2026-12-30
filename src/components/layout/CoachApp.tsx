@@ -1,14 +1,10 @@
+import { Suspense, lazy } from 'react'
 import { DashboardView } from '@/views/Dashboard/DashboardView'
 import { TransfersView } from '@/views/Transfers/TransfersView'
 import { SeasonStatsView } from '@/views/SeasonStats/SeasonStatsView'
 import { SeasonGoalsView } from '@/views/SeasonGoals/SeasonGoalsView'
-import { FormView } from '@/views/Form/FormView'
 import { ChallengesView } from '@/views/Challenges/ChallengesView'
-import { TrainingsView } from '@/views/Trainings/TrainingsView'
-import { MatchesView } from '@/views/Matches/MatchesView'
 import { PlayersListView } from '@/views/Players/PlayersListView'
-import { PlayerProfileView } from '@/views/Players/PlayerProfileView'
-import { SportTestsView } from '@/views/SportTests/SportTestsView'
 import { SettingsView } from '@/views/Settings/SettingsView'
 import { AnalyticsOverviewView } from '@/views/Analytics/AnalyticsOverviewView'
 import { AnalyticsSectionView } from '@/views/Analytics/AnalyticsSectionView'
@@ -18,6 +14,12 @@ import { menu, menuIcons } from '@/constants/menu'
 import { positions } from '@/constants/positions'
 import type { PositionFilter } from '@/types/athlete'
 import { formatMatchSelfRating, getMatchPerformanceRating, getSortedMatchPlayers } from '@/utils/matchStats'
+
+const MatchesView = lazy(() => import('@/views/Matches/MatchesView').then(m => ({ default: m.MatchesView })))
+const FormView = lazy(() => import('@/views/Form/FormView').then(m => ({ default: m.FormView })))
+const TrainingsView = lazy(() => import('@/views/Trainings/TrainingsView').then(m => ({ default: m.TrainingsView })))
+const PlayerProfileView = lazy(() => import('@/views/Players/PlayerProfileView').then(m => ({ default: m.PlayerProfileView })))
+const SportTestsView = lazy(() => import('@/views/SportTests/SportTestsView').then(m => ({ default: m.SportTestsView })))
 
 export function CoachApp({ ctx }: { ctx: AppController }) {
   const { active, activeAthletes, analyticsSection, athletePositionFilter, athletes, closeSeasonStatsEditor, cloudErrorMsg, cloudPushFailed, cloudStatus, getPageTitle, injuredAthletes, lockCoachPanel, matches, matchesSubTab, openPlayerPortal, openStatsConsentInfo, postMatchCommentDraft, postMatchCommentTarget, previewImage, pullFromCloud, renderSharedMonthCalendar, renderStatsConsentModal, renderToast, returnToPlay, savePostMatchComment, saveSeasonStatsEditor, seasonStatsDrafts, seasonStatsEditorAthleteId, selectedAthlete, setActive, setAnalyticsSection, setAthletePositionFilter, setCloudRetry, setPostMatchCommentDraft, setPostMatchCommentTarget, setPreviewImage, setSelectedAthlete, setTestCategoryView, skipNextCloudPush, trainingCoachTab, updateSeasonStatsDraft } = ctx
@@ -182,19 +184,19 @@ export function CoachApp({ ctx }: { ctx: AppController }) {
 
           {active === 'Cele zawodników' && <SeasonGoalsView ctx={ctx} />}
 
-          {active === 'Forma zawodników' && <FormView ctx={ctx} />}
+          {active === 'Forma zawodników' && (<Suspense fallback={null}><FormView ctx={ctx} /></Suspense>)}
 
           {active === 'Wyzwania' && <ChallengesView ctx={ctx} />}
 
-          {active === 'Treningi' && <TrainingsView ctx={ctx} />}
+          {active === 'Treningi' && (<Suspense fallback={null}><TrainingsView ctx={ctx} /></Suspense>)}
 
-          {active === 'Mecze' && <MatchesView ctx={ctx} />}
+          {active === 'Mecze' && (<Suspense fallback={null}><MatchesView ctx={ctx} /></Suspense>)}
 
           {active === 'Zawodnicy' && !selectedAthlete && <PlayersListView ctx={ctx} />}
 
-          {selectedAthlete && active === 'Zawodnicy' && <PlayerProfileView ctx={ctx} />}
+          {selectedAthlete && active === 'Zawodnicy' && (<Suspense fallback={null}><PlayerProfileView ctx={ctx} /></Suspense>)}
 
-          {active === 'Testy sportowe' && <SportTestsView ctx={ctx} />}
+          {active === 'Testy sportowe' && (<Suspense fallback={null}><SportTestsView ctx={ctx} /></Suspense>)}
 
           {active === 'Ustawienia' && <SettingsView ctx={ctx} />}
 
