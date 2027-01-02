@@ -8,6 +8,7 @@ import { PlayersListView } from '@/views/Players/PlayersListView'
 import { SettingsView } from '@/views/Settings/SettingsView'
 import { AnalyticsOverviewView } from '@/views/Analytics/AnalyticsOverviewView'
 import { AnalyticsSectionView } from '@/views/Analytics/AnalyticsSectionView'
+import { FeedbackView } from '@/views/Feedback/FeedbackView'
 import { COACH_CSS } from '@/styles/coachAppCss'
 import type { AppController } from '@/hooks/useAppController'
 import { menu, menuIcons } from '@/constants/menu'
@@ -175,6 +176,7 @@ export function CoachApp({ ctx }: { ctx: AppController }) {
           )}
 
           {active === 'Dashboard' && <DashboardView ctx={ctx} />}
+          {active === 'Odpowiedzi' && <FeedbackView ctx={ctx} />}
 
           {active === 'Kalendarz' && renderSharedMonthCalendar(true)}
 

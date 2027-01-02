@@ -1,6 +1,7 @@
 import { PLAYER_PORTAL_CSS } from '@/styles/playerPortalCss'
 import type { AppController } from '@/hooks/useAppController'
 import { PlayerReturnToPlay } from '@/views/ReturnToPlay/ReturnToPlay'
+import { PlayerTestComment } from '@/views/SportTests/PlayerTestComment'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'
@@ -191,8 +192,6 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
           const myMeasurements = measurements
             .filter(m => m.athleteId === activeAthleteObj.id && m.testId === test.id)
             .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
-
-          if (myMeasurements.length === 0 && !test.allowPlayerEntry) return null
 
           const latest = myMeasurements[0] ?? null
           const latestAnalysis = latest ? getMeasurementAnalysis(latest, test) : null
@@ -1214,6 +1213,7 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                               {item.latestDate ? ` • Ostatni pomiar: ${item.latestDate}` : ' • Brak jeszcze Twojego pomiaru'}
                             </div>
                             <strong style={{ fontSize: 16, display: 'block', marginTop: 4 }}>{item.test.name}</strong>
+                            {item.test.description && <p style={{ whiteSpace: 'pre-wrap' }}>{item.test.description}</p>}
                             {item.norm !== undefined && (
                               <div style={{ fontSize: 12, color: '#fdba74', marginTop: 4, fontWeight: 700 }}>
                                 🎯 Wymagana norma: {formatNumber(item.norm)} {item.test.unit}
@@ -1316,6 +1316,18 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                             </div>
                           </div>
                         )}
+
+                        {measurements
+                          .filter(measurement => measurement.athleteId === loggedInAthleteId && measurement.testId === item.test.id)
+                          .sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id)
+                          .map(measurement => (
+                            <PlayerTestComment
+                              key={`${measurement.id}:${measurement.playerCommentUpdatedAt ?? ''}`}
+                              measurement={measurement}
+                              canSave={cloudStatus === 'synced'}
+                              onSaved={() => ctx.pullFromCloud(true)}
+                            />
+                          ))}
 
                         <details className="test-result-details">
                           <summary className="test-result-summary">
@@ -1444,6 +1456,7 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                         <>
                             <div className="player-match-overview">
                             <div className="slider-box player-match-personal" style={{ marginTop: 14 }}>
+                            {activeSurveyMatch.description && <p style={{ whiteSpace: 'pre-wrap' }}>{activeSurveyMatch.description}</p>}
                             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                               {isPlannedMatch ? (
                                 <span className="status-planned-pill">⏳ MECZ ZAPLANOWANY (PRZED ROZEGRANIEM)</span>

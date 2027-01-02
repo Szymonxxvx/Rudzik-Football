@@ -5,6 +5,18 @@ export type ChallengeEntry = {
   proofImage?: string
   note?: string
   submittedAt: string
+  status?: 'pending' | 'approved' | 'rejected'
+  reviewedAt?: string
+  proofPath?: string
+  runs?: Array<{
+    id: string
+    date: string
+    value: number
+    status: 'pending' | 'approved' | 'rejected'
+    note?: string
+    submittedAt: string
+    reviewedAt?: string
+  }>
 }
 
 export type Challenge = {

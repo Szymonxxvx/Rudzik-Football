@@ -10,6 +10,7 @@ import {
   setNoStore,
   writeAppState
 } from '../server/security.js'
+import { nextStateUpdatedAt } from '../server/state-version.js'
 
 function respondError(response: ApiResponse, status: number, message: string) {
   response.status(status).json({ error: message })
@@ -72,7 +73,11 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       respondError(response, 404, 'Player profile not found.')
       return
     }
-    await writeAppState({ ...state, athletes })
+    await writeAppState({
+      ...state,
+      athletes,
+      updatedAt: nextStateUpdatedAt(state.updatedAt)
+    })
     response.status(200).json({ ok: true, statsConsentAcceptedAt: acceptedAt })
   } catch (error) {
     console.error('Could not save player consent.', error)

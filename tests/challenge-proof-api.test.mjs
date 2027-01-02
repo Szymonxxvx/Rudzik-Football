@@ -46,7 +46,7 @@ function restoreEnvironment(oldEnv, previousFetch) {
   }
 }
 
-test('trener review usuwa zdjęcie i zapisuje wyłącznie status oraz przyznane punkty', async () => {
+test('trener review usuwa zdjęcie i zachowuje odpowiedź zawodnika', async () => {
   const previousFetch = globalThis.fetch
   const oldEnv = { ...process.env }
   process.env.SUPABASE_URL = 'https://example.invalid'
@@ -105,7 +105,7 @@ test('trener review usuwa zdjęcie i zapisuje wyłącznie status oraz przyznane 
     assert.equal(recorder.result.challenge.entries[0].status, 'approved')
     assert.equal(recorder.result.challenge.entries[0].awardedPoints, 7)
     assert.equal('proofPath' in recorder.result.challenge.entries[0], false)
-    assert.equal('note' in recorder.result.challenge.entries[0], false)
+    assert.equal(recorder.result.challenge.entries[0].note, 'Gotowe')
     assert.equal(recorder.result.challenge.cleanedProofCount, 1)
     assert.equal(state.weeklyRatings[0].entries[0].finalRating, 97)
   } finally {

@@ -44,6 +44,7 @@ export type MatchRecord = {
   time?: string
   meetingTime?: string
   location?: string
+  description?: string
   matchType?: 'league' | 'friendly'
   opponent: string
   result: string

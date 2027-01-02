@@ -298,6 +298,7 @@ export function PlayerProfileView({ ctx }: { ctx: AppController }) {
                     .map(item => item.rast && (
                       <details className="result-box" key={item.id}>
                         <summary style={{ cursor: 'pointer', fontWeight: 700 }}>{item.date} • Suma {formatNumber(item.rast.totalTime)} s</summary>
+                        {item.playerComment && <p style={{ whiteSpace: 'pre-wrap' }}>Odpowiedź zawodnika: {item.playerComment}</p>}
                         <RastResultView result={item.rast} />
                       </details>
                     ))}
@@ -324,6 +325,13 @@ export function PlayerProfileView({ ctx }: { ctx: AppController }) {
                 </strong>
               </summary>
               <div className="test-history-details">
+                {test.description && <p style={{ whiteSpace: 'pre-wrap' }}>{test.description}</p>}
+                {measurements.filter(item => item.athleteId === selectedAthlete.id && item.testId === test.id && item.playerComment)
+                  .map(item => (
+                    <p key={item.id} style={{ whiteSpace: 'pre-wrap' }}>
+                      Odpowiedź zawodnika ({item.date}): {item.playerComment}
+                    </p>
+                  ))}
                 {test.type === 'single' ? (
                   <>
                     <div className="result-box">

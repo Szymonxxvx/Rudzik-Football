@@ -1,5 +1,6 @@
 export const menu = [
   'Dashboard',
+  'Odpowiedzi',
   'Kalendarz',
   'Zawodnicy',
   'Statystyki sezonu',
@@ -15,6 +16,7 @@ export const menu = [
 
 export const menuIcons: Record<string, string> = {
   Dashboard: '◈',
+  Odpowiedzi: '✉',
   Kalendarz: '📅',
   Zawodnicy: '♙',
   'Statystyki sezonu': '📈',

@@ -75,6 +75,27 @@ powoduje jej utratę. Synchronizacja i uwierzytelnianie wymagają działających
 tras API; sam serwer Vite ich nie udostępnia. Zewnętrzny link do obrazu może
 ujawnić dostawcy obrazu adres IP użytkownika.
 
+## Odpowiedzi zawodników i opisy
+
+Panel „Odpowiedzi” pokazuje także starsze, zachowane zgłoszenia wyzwań,
+wyniki testów zawodników, ankiety pomeczowe i odpowiedzi po treningach.
+Pozycje bez zapisanego statusu są nieprzejrzane; trener oznacza je ręcznie.
+Zmiana odpowiedzi lub decyzji ponownie oznacza pozycję jako nieprzejrzaną.
+Statusy są przechowywane w `app_state`, bez dodatkowej migracji. Usunięcie
+rekordu źródłowego usuwa go również z tej listy.
+
+Opis meczu i opis ćwiczenia są częścią tego samego dokumentu `app_state`.
+Opis meczu jest widoczny dla zawodników. Dawniejsze opisy zapisane w polu
+prywatnej notatki trenera nie są automatycznie ujawniane; można je osobno
+przenieść do nowego pola opisu. Komentarz do wyniku testu może zapisać jego
+autor po synchronizacji wyniku; widzą go wyłącznie autor i trener. Nie jest
+on zapisywany w lokalnej kopii pomiarów przeglądarki.
+
+Dostęp do `app_state` nadal wymaga wdrożenia wymienionej wyżej migracji RLS.
+API odrzuca zapis, jeśli wykryje starszą wersję danych; przed odświeżeniem
+należy zachować niezapisane zmiany. Sprawdzenie i zapis całego dokumentu nie
+są atomowe, więc nie eliminują wszystkich konfliktów równoczesnych sesji.
+
 Pseudonimy i PIN-y nie anonimizują danych o zdrowiu. Przed użyciem administrator
 musi ustalić właściwą podstawę prawną i zasady informowania, przechowywania
 oraz usuwania takich danych; dotychczasowa zgoda na statystyki nie stanowi

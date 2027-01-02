@@ -7,7 +7,7 @@ import { formatNumber } from '@/utils/format'
 import { getSportTestCategory, getTestBodyPart } from '@/utils/sportTests'
 
 export function SportTestsView({ ctx }: { ctx: AppController }) {
-  const { activeAthletes, deleteTest, editTest, editingTestId, rastOpen, resetTestForm, saveRastMeasurement, saveTest, setRastOpen, setTestAllowPlayerEntry, setTestBodyPart, setTestCategoryView, setTestDirection, setTestFormCategory, setTestName, setTestTeamNorm, setTestType, setTestUnit, testAllowPlayerEntry, testBodyPart, testCategoryView, testDirection, testFormCategory, testName, testTeamNorm, testType, testUnit, tests, visibleTests } = ctx
+  const { activeAthletes, deleteTest, editTest, editingTestId, rastOpen, resetTestForm, saveRastMeasurement, saveTest, setRastOpen, setTestAllowPlayerEntry, setTestBodyPart, setTestCategoryView, setTestDescription, setTestDirection, setTestFormCategory, setTestName, setTestTeamNorm, setTestType, setTestUnit, testAllowPlayerEntry, testBodyPart, testCategoryView, testDescription, testDirection, testFormCategory, testName, testTeamNorm, testType, testUnit, tests, visibleTests } = ctx
 
   return (
     <>
@@ -112,6 +112,11 @@ export function SportTestsView({ ctx }: { ctx: AppController }) {
           </label>
         </div>
 
+        <label style={{ display: 'block', marginTop: 16 }}>
+          <span className="muted">Opis ćwiczenia (widoczny dla zawodnika)</span>
+          <textarea className="field" rows={3} maxLength={2000} value={testDescription} onChange={e => setTestDescription(e.target.value)} />
+        </label>
+
         <div style={{ marginTop: 16 }}>
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
             <input
@@ -160,6 +165,7 @@ export function SportTestsView({ ctx }: { ctx: AppController }) {
                   {assignedBodyPart && ` • Partia: ${BODY_PART_LABELS[assignedBodyPart]}`}
                   {test.teamNorm !== undefined && ` • Norma drużynowa: ${formatNumber(test.teamNorm)} ${test.unit}`}
                 </div>
+                {test.description && <p style={{ whiteSpace: 'pre-wrap' }}>{test.description}</p>}
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 {test.template === 'rast' ? (

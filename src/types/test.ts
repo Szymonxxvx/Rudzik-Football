@@ -13,6 +13,7 @@ export type TestCategoryFilter = 'all' | SportTestCategory
 export type SportTest = {
   id: number
   name: string
+  description?: string
   unit: string
   direction: 'higher' | 'lower'
   type: 'single' | 'bilateral'
@@ -33,6 +34,8 @@ export type Measurement = {
   leftAttempts: number[]
   rightAttempts: number[]
   enteredByPlayer?: boolean
+  playerComment?: string
+  playerCommentUpdatedAt?: string
   rast?: RastResult
 }
 

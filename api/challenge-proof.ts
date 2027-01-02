@@ -16,6 +16,7 @@ import {
   writeAppState
 } from '../server/security.js'
 import type { ApiRequest, ApiResponse } from '../server/security.js'
+import { nextStateUpdatedAt } from '../server/state-version.js'
 
 const BUCKET = 'challenge-proofs'
 const ALLOWED_MIME_TYPES = [
@@ -338,7 +339,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         ...(Array.isArray(state.weeklyRatings)
           ? { weeklyRatings: recalculateChallengeFormBonuses(state.weeklyRatings, challenges.filter(item => item.id !== body.challengeId)) }
           : {}),
-        updatedAt: new Date().toISOString()
+        updatedAt: nextStateUpdatedAt(state.updatedAt)
       })
       response.status(200).json({ ok: true, removedProofs: proofPaths.length })
       return
@@ -430,7 +431,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
           ...(Array.isArray(state.weeklyRatings)
             ? { weeklyRatings: recalculateChallengeFormBonuses(state.weeklyRatings, challenges) }
             : {}),
-          updatedAt: new Date().toISOString()
+          updatedAt: nextStateUpdatedAt(state.updatedAt)
         })
         response.status(200).json({ challenge: nextChallenge })
         return
@@ -464,6 +465,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         ...(typeof currentEntry.value === 'number' ? { value: currentEntry.value } : {}),
         completed: true,
         ...(typeof currentEntry.submittedAt === 'string' ? { submittedAt: currentEntry.submittedAt } : {}),
+        ...(typeof currentEntry.note === 'string' ? { note: currentEntry.note } : {}),
         status: body.decision,
         reviewedAt: new Date().toISOString(),
         awardedPoints: body.decision === 'approved' ? bonus(challenge.formBonus) : 0
@@ -481,7 +483,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
         ...(Array.isArray(state.weeklyRatings)
           ? { weeklyRatings: recalculateChallengeFormBonuses(state.weeklyRatings, challenges) }
           : {}),
-        updatedAt: new Date().toISOString()
+        updatedAt: nextStateUpdatedAt(state.updatedAt)
       })
       response.status(200).json({ challenge: nextChallenge })
       return

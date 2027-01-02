@@ -46,6 +46,7 @@ export type AppValues = {
   calendarEvents: CalendarCustomEvent[]
   playerTrainingSurveys: PlayerTrainingWeekSurvey[]
   weeklyRatings: WeeklyRatingRecord[]
+  feedbackRead: Record<string, string>
   prevRoundMatchId: string
   previewImage: string | null
   individualNorms: IndividualNorms
@@ -131,6 +132,7 @@ export type AppValues = {
   editingId: number | null
   selectedAthlete: Athlete | null
   testName: string
+  testDescription: string
   testUnit: string
   testDirection: 'higher' | 'lower'
   testType: 'single' | 'bilateral'
@@ -162,6 +164,7 @@ export type AppValues = {
   matchTime: string
   matchMeetingTime: string
   matchLocation: string
+  matchDescription: string
   matchType: 'league' | 'friendly'
   matchTypeFilter: 'all' | 'league' | 'friendly'
   matchOpponent: string
@@ -275,6 +278,7 @@ function createInitialValues(): AppValues {
     readStorage('rudzik-football-player-training-surveys', []))(),
     weeklyRatings: (() =>
     readStorage('rudzik-football-weekly-ratings', []))(),
+    feedbackRead: {},
     prevRoundMatchId: (() =>
     readStorage('rudzik-football-prev-round-match-id', ''))(),
     previewImage: null,
@@ -411,6 +415,7 @@ function createInitialValues(): AppValues {
     editingId: null,
     selectedAthlete: null,
     testName: '',
+    testDescription: '',
     testUnit: '',
     testDirection: 'higher',
     testType: 'single',
@@ -445,6 +450,7 @@ function createInitialValues(): AppValues {
     matchTime: '15:00',
     matchMeetingTime: '',
     matchLocation: '',
+    matchDescription: '',
     matchType: 'league',
     matchTypeFilter: 'all',
     matchOpponent: '',

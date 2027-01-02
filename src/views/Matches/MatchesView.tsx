@@ -10,7 +10,7 @@ import { getAthleteShirtNumber, getPlayerInitials, getShortPlayerName, sortAthle
 import { formatMatchSelfRating, getMatchLineup, getMatchMvpLeaders, getMatchMvpVoteCounts, getMatchPerformanceRating, getSortedMatchPlayers } from '@/utils/matchStats'
 
 export function MatchesView({ ctx }: { ctx: AppController }) {
-  const { activeAthletes, activePitchSlotId, addDraftTacticalInstruction, assignPlayerToBench, assignPlayerToPitchSlot, athletes, copySurveyLink, deleteMatch, displayAthletesByPosition, editingMatchId, editingMatchNoteId, editingMatchNoteText, generateMatchPeriodSummary, getMatchAverages, handleFormationChange, matchCoachNote, matchDate, matchDraftStats, matchFormation, matchLocation, matchMeetingTime, matchModalAthleteId, matchOpponent, matchResult, matchStatus, matchTime, matchType, matchTypeFilter, matches, matchesSubTab, newTacticalInputByPlayer, removeDraftTacticalInstruction, removePlayerFromSquad, resetMatchForm, saveEditedCoachMatchNote, saveMatch, saveMatchPeriodSummary, setActivePitchSlotId, setDraftTacticalStatus, setEditingMatchNoteId, setEditingMatchNoteText, setMatchCoachNote, setMatchDate, setMatchLocation, setMatchMeetingTime, setMatchModalAthleteId, setMatchOpponent, setMatchResult, setMatchStatus, setMatchTime, setMatchType, setMatchTypeFilter, setMatchesSubTab, setNewTacticalInputByPlayer, setPostMatchCommentDraft, setPostMatchCommentTarget, setSummaryDraft, setSummaryEndDate, setSummaryError, setSummaryFormation, setSummaryResultInput, setSummaryStartDate, startEditMatch, startNewMatchBuilder, summaryDraft, summaryEndDate, summaryError, summaryFormation, summaryResultInput, summaryStartDate, toggleCleanSheetForDefendersAndGk, updateDraftStat } = ctx
+  const { activeAthletes, activePitchSlotId, addDraftTacticalInstruction, assignPlayerToBench, assignPlayerToPitchSlot, athletes, copySurveyLink, deleteMatch, displayAthletesByPosition, editingMatchId, editingMatchNoteId, editingMatchNoteText, generateMatchPeriodSummary, getMatchAverages, handleFormationChange, matchCoachNote, matchDate, matchDescription, matchDraftStats, matchFormation, matchLocation, matchMeetingTime, matchModalAthleteId, matchOpponent, matchResult, matchStatus, matchTime, matchType, matchTypeFilter, matches, matchesSubTab, newTacticalInputByPlayer, removeDraftTacticalInstruction, removePlayerFromSquad, resetMatchForm, saveEditedCoachMatchNote, saveMatch, saveMatchPeriodSummary, setActivePitchSlotId, setDraftTacticalStatus, setEditingMatchNoteId, setEditingMatchNoteText, setMatchCoachNote, setMatchDate, setMatchDescription, setMatchLocation, setMatchMeetingTime, setMatchModalAthleteId, setMatchOpponent, setMatchResult, setMatchStatus, setMatchTime, setMatchType, setMatchTypeFilter, setMatchesSubTab, setNewTacticalInputByPlayer, setPostMatchCommentDraft, setPostMatchCommentTarget, setSummaryDraft, setSummaryEndDate, setSummaryError, setSummaryFormation, setSummaryResultInput, setSummaryStartDate, startEditMatch, startNewMatchBuilder, summaryDraft, summaryEndDate, summaryError, summaryFormation, summaryResultInput, summaryStartDate, toggleCleanSheetForDefendersAndGk, updateDraftStat } = ctx
 
   const currentSlots = FORMATIONS[matchFormation] ?? FORMATIONS['1-4-3-3']
   const startersMapBySlot: Record<string, Athlete> = {}
@@ -551,6 +551,8 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                         <span style={{ color: '#f97316', marginLeft: 8 }}>({match.result})</span>
                       )}
                     </h3>
+
+                    {match.description && <p style={{ whiteSpace: 'pre-wrap' }}>{match.description}</p>}
 
                     {(match.meetingTime || match.location) && (
                       <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
@@ -1156,6 +1158,11 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                   </label>
                 )}
               </div>
+
+              <label style={{ display: 'block', marginTop: 16 }}>
+                <span className="muted">Opis meczu (widoczny dla zawodników)</span>
+                <textarea className="field" rows={3} maxLength={2000} value={matchDescription} onChange={e => setMatchDescription(e.target.value)} />
+              </label>
 
               <div className="lineup-builder-grid">
                 {/* LEWA KOLUMNA: WYSOKIE BOISKO TAKTYCZNE (580px) */}

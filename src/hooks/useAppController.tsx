@@ -47,6 +47,7 @@ export function useAppController() {
   const sessionStateReady = useRef(false)
   const logoutPending = useRef(false)
   const pullFromCloudRef = useRef<((silent?: boolean) => Promise<void>) | null>(null)
+  const cloudRevision = useRef<string | null>(null)
   const completePortalLoginRef = useRef<((athlete: Athlete) => void) | null>(null)
   const serverSessionRole = useAppStore(s => s.serverSessionRole)
   const setServerSessionRole = useAppStore(s => s.setServerSessionRole)
@@ -122,6 +123,8 @@ export function useAppController() {
 
   const weeklyRatings = useAppStore(s => s.weeklyRatings)
   const setWeeklyRatings = useAppStore(s => s.setWeeklyRatings)
+  const feedbackRead = useAppStore(s => s.feedbackRead)
+  const setFeedbackRead = useAppStore(s => s.setFeedbackRead)
 
   const prevRoundMatchId = useAppStore(s => s.prevRoundMatchId)
   const setPrevRoundMatchId = useAppStore(s => s.setPrevRoundMatchId)
@@ -383,6 +386,8 @@ export function useAppController() {
 
   const testName = useAppStore(s => s.testName)
   const setTestName = useAppStore(s => s.setTestName)
+  const testDescription = useAppStore(s => s.testDescription)
+  const setTestDescription = useAppStore(s => s.setTestDescription)
   const testUnit = useAppStore(s => s.testUnit)
   const setTestUnit = useAppStore(s => s.setTestUnit)
   const testDirection = useAppStore(s => s.testDirection)
@@ -453,6 +458,8 @@ export function useAppController() {
   const setMatchMeetingTime = useAppStore(s => s.setMatchMeetingTime)
   const matchLocation = useAppStore(s => s.matchLocation)
   const setMatchLocation = useAppStore(s => s.setMatchLocation)
+  const matchDescription = useAppStore(s => s.matchDescription)
+  const setMatchDescription = useAppStore(s => s.setMatchDescription)
   const matchType = useAppStore(s => s.matchType)
   const setMatchType = useAppStore(s => s.setMatchType)
   const matchTypeFilter = useAppStore(s => s.matchTypeFilter)
@@ -582,6 +589,9 @@ export function useAppController() {
     if (Array.isArray(parsed.challenges)) setChallenges(parsed.challenges as Challenge[])
     if (Array.isArray(parsed.seasonGoals)) setSeasonGoals(parsed.seasonGoals as SeasonGoal[])
     if (Array.isArray(parsed.weeklyRatings)) setWeeklyRatings(parsed.weeklyRatings as WeeklyRatingRecord[])
+    setFeedbackRead(isRecord(parsed.feedbackRead)
+      ? Object.fromEntries(Object.entries(parsed.feedbackRead).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+      : {})
     if (Array.isArray(parsed.trainingNotes)) {
       setTrainingNotes(
         (parsed.trainingNotes as TrainingNote[]).map(item => ({
@@ -628,6 +638,7 @@ export function useAppController() {
           ? result.role
           : null
         if (!role) throw new Error('Nieprawidłowa rola sesji.')
+        cloudRevision.current = typeof result.payload.updatedAt === 'string' ? result.payload.updatedAt : null
         setServerSessionRole(role)
         setCoachAuthenticated(role === 'coach')
         if (role === 'player' && typeof result.athleteId === 'number') {
@@ -647,6 +658,7 @@ export function useAppController() {
         setCoachPin('')
         sessionStateReady.current = false
         setCloudSessionReady(false)
+        cloudRevision.current = null
         applyCloudPayload({ athletes: roster })
       }
       isInitialCloudLoadDone.current = true
@@ -706,7 +718,12 @@ export function useAppController() {
   }, [tests])
 
   useEffect(() => {
-    localStorage.setItem('rudzik-football-measurements', JSON.stringify(measurements))
+    localStorage.setItem('rudzik-football-measurements', JSON.stringify(measurements.map(measurement => {
+      const visible = { ...measurement }
+      delete visible.playerComment
+      delete visible.playerCommentUpdatedAt
+      return visible
+    })))
   }, [measurements])
 
   useEffect(() => {
@@ -821,9 +838,12 @@ export function useAppController() {
           payload.arrivals = arrivals
           payload.departures = departures
           payload.positionNeeds = positionNeeds
+          payload.feedbackRead = feedbackRead
         }
 
-        await saveState(payload)
+        const result = await saveState(payload, cloudRevision.current)
+        if (typeof result.updatedAt !== 'string') throw new Error('Serwer nie zwrócił wersji zapisu.')
+        cloudRevision.current = result.updatedAt
         cloudPushFailed.current = false
         setCloudStatus('synced')
         setCloudErrorMsg('')
@@ -847,6 +867,7 @@ export function useAppController() {
     challenges,
     seasonGoals,
     weeklyRatings,
+    feedbackRead,
     trainingNotes,
     calendarEvents,
     playerTrainingSurveys,
@@ -874,7 +895,7 @@ export function useAppController() {
         time: m.time ?? '',
         shortLabel: `${timePrefix}vs ${m.opponent}`,
         fullTitle: `${m.matchType === 'friendly' ? 'Sparing' : m.matchType === 'league' ? 'Mecz ligowy' : 'Mecz'}: vs ${m.opponent}${!isPlanned && m.result && m.result !== '—' ? ` (${m.result})` : ''}`,
-        subtitle: isPlanned ? '⏳ Zaplanowany mecz' : `✓ Rozegrany (${m.result})`,
+        subtitle: [isPlanned ? '⏳ Zaplanowany mecz' : `✓ Rozegrany (${m.result})`, m.description].filter(Boolean).join('\n'),
         status: m.status ?? 'completed',
         matchType: m.matchType,
         meetingTime: m.meetingTime,
@@ -944,7 +965,7 @@ export function useAppController() {
         result: '—',
         formation: '1-4-3-3',
         status: 'planned',
-        coachPrivateNote: cleanDesc,
+        description: cleanDesc,
         playerStats: activeAthletes.map(a => ({
           athleteId: a.id,
           role: 'bench',
@@ -1526,6 +1547,7 @@ export function useAppController() {
       matches,
       challenges,
       weeklyRatings,
+      feedbackRead,
       trainingNotes,
       calendarEvents,
       playerTrainingSurveys,
@@ -3131,6 +3153,7 @@ export function useAppController() {
 
   function resetTestForm() {
     setTestName('')
+    setTestDescription('')
     setTestUnit('')
     setTestDirection('higher')
     setTestType('single')
@@ -3164,6 +3187,7 @@ export function useAppController() {
             ? {
                 ...test,
                 name: testName.trim(),
+                description: testDescription.trim() || undefined,
                 unit: testUnit.trim(),
                 direction: testDirection,
                 type: testType,
@@ -3182,6 +3206,7 @@ export function useAppController() {
         {
           id: Date.now(),
           name: testName.trim(),
+          description: testDescription.trim() || undefined,
           unit: testUnit.trim(),
           direction: testDirection,
           type: testType,
@@ -3200,6 +3225,7 @@ export function useAppController() {
 
   function editTest(test: SportTest) {
     setTestName(test.name)
+    setTestDescription(test.description ?? '')
     setTestUnit(test.unit)
     setTestDirection(test.direction)
     setTestType(test.type)
@@ -3581,6 +3607,7 @@ export function useAppController() {
     setMatchTime('15:00')
     setMatchMeetingTime('')
     setMatchLocation('')
+    setMatchDescription('')
     setMatchType('league')
     setMatchResult('')
     setMatchFormation('1-4-3-3')
@@ -3605,6 +3632,7 @@ export function useAppController() {
     setMatchTime(match.time ?? '15:00')
     setMatchMeetingTime(match.meetingTime ?? '')
     setMatchLocation(match.location ?? '')
+    setMatchDescription(match.description ?? '')
     setMatchType(match.matchType ?? 'league')
     setMatchOpponent(match.opponent)
     setMatchResult(match.result === '—' ? '' : match.result)
@@ -3733,6 +3761,7 @@ export function useAppController() {
       time: matchTime.trim() || undefined,
       meetingTime: matchMeetingTime.trim() || undefined,
       location: matchLocation.trim() || undefined,
+      description: matchDescription.trim() || undefined,
       matchType,
       opponent: matchOpponent.trim(),
       result: matchResult.trim() || '—',
@@ -4948,6 +4977,7 @@ export function useAppController() {
                 <textarea
                   className="field"
                   rows={2}
+                  maxLength={calNewType === 'match' ? 2000 : undefined}
                   value={calNewDesc}
                   onChange={e => setCalNewDesc(e.target.value)}
                   placeholder="Np. Zbiórka 45 min przed meczem w szatni..."
@@ -5166,6 +5196,7 @@ export function useAppController() {
     getMatchAverages,
     getMeasurementAnalysis,
     getPageTitle,
+    feedbackRead,
     getPreviousRoundFormForAthlete,
     getRankingRows,
     getStatsConsentStatus,
@@ -5188,6 +5219,7 @@ export function useAppController() {
     logoutFromPlayerPortal,
     matchCoachNote,
     matchDate,
+    matchDescription,
     matchDraftStats,
     matchFormation,
     matchLocation,
@@ -5231,6 +5263,7 @@ export function useAppController() {
     playerTestLeftInput,
     playerTestRightInput,
     playerTrainWeekStart,
+    playerTrainingSurveys,
     portalLoginAthleteId,
     portalLoginError,
     portalLoginPinInput,
@@ -5322,6 +5355,7 @@ export function useAppController() {
     setEditingMatchNoteId,
     setEditingMatchNoteText,
     setFormSubTab,
+    setFeedbackRead,
     setGateCoachPinError,
     setGateCoachPinInput,
     setIndividualNorm,
@@ -5329,6 +5363,7 @@ export function useAppController() {
     setLeftAttemptsInput,
     setMatchCoachNote,
     setMatchDate,
+    setMatchDescription,
     setMatchLocation,
     setMatchMeetingTime,
     setMatchModalAthleteId,
@@ -5400,6 +5435,7 @@ export function useAppController() {
     setTestBodyPart,
     setTestCategoryView,
     setTestDirection,
+    setTestDescription,
     setTestFormCategory,
     setTestName,
     setTestTeamNorm,
@@ -5459,6 +5495,7 @@ export function useAppController() {
     testBodyPart,
     testCategoryView,
     testDirection,
+    testDescription,
     testFormCategory,
     testName,
     testTeamNorm,
