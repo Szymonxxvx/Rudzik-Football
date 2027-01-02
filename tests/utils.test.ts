@@ -4,12 +4,32 @@ import { getAthleteShirtNumber, getPlayerInitials, getShortPlayerName, sortAthle
 import { addDaysToDate, buildMonthCells, getWeekRangeForDate } from '../src/utils/dates'
 import { getFormStatusInfo, normalizeFormScore } from '../src/utils/formScore'
 import { bestAttempt, getDifference, parseAttempts } from '../src/utils/sportTests'
+import { redactHiddenLineupsForStorage } from '../src/utils/matchStats'
+import type { MatchRecord } from '../src/types/match'
 
 const athlete = (id: number, name: string, position: string, shirtNumber?: number): Athlete => ({
   id,
   name,
   position,
   shirtNumber
+})
+
+test('local match cache excludes hidden lineup and tactics without modifying coach state', () => {
+  const match: MatchRecord = {
+    id: 1, date: '2027-01-02', opponent: 'Test', result: '—', hideLineup: true,
+    formation: '1-4-3-3', coachPrivateNote: 'Tajny plan',
+    setPieces: [{ id: 'a', name: 'A', category: 'penalty', note: '', players: [] }],
+    playerStats: [{ athleteId: 1, role: 'starter', pitchSlotId: 'st', pitchRoleLabel: 'N', minutes: 90, goals: 0, assists: 0 }]
+  }
+  const cached = redactHiddenLineupsForStorage([match])[0]
+  expect(cached).not.toHaveProperty('formation')
+  expect(cached).not.toHaveProperty('setPieces')
+  expect(cached).not.toHaveProperty('coachPrivateNote')
+  expect(cached.playerStats[0]).not.toHaveProperty('role')
+  expect(cached.playerStats[0]).not.toHaveProperty('pitchSlotId')
+  expect(cached.playerStats[0]).not.toHaveProperty('minutes')
+  expect(match.playerStats[0].role).toBe('starter')
+  expect(redactHiddenLineupsForStorage([{ ...match, hideLineup: false }])[0].formation).toBe('1-4-3-3')
 })
 
 describe('utils/athletes', () => {

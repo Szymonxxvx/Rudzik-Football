@@ -1,0 +1,123 @@
+.set-piece-container {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.set-piece-container .test-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
+  gap: 12px;
+}
+
+.set-piece-container label {
+  min-width: 0;
+}
+
+.set-piece-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.set-piece-view-controls button {
+  min-height: 44px;
+}
+
+.set-piece-view-controls button[aria-pressed="true"] {
+  border-color: #f97316;
+}
+
+.pitch-board.set-piece-board {
+  height: clamp(540px, 95vw, 800px);
+  max-width: 760px;
+}
+
+.set-piece-field {
+  position: absolute;
+  inset: 0;
+}
+
+.set-piece-field--attack,
+.set-piece-field--defense {
+  height: 200%;
+}
+
+.set-piece-field--defense {
+  top: auto;
+  bottom: 0;
+}
+
+.set-piece-goal-area {
+  position: absolute;
+  left: 36%;
+  width: 28%;
+  height: 5%;
+  border: 2px solid rgba(255, 255, 255, .65);
+  pointer-events: none;
+}
+
+.set-piece-goal-area--top { top: 0; border-top: 0; }
+.set-piece-goal-area--bottom { bottom: 0; border-bottom: 0; }
+
+.set-piece-goal {
+  position: absolute;
+  left: 41%;
+  width: 18%;
+  height: 20px;
+  border: 3px solid #fff;
+  background-color: rgba(235, 245, 239, .12);
+  background-image: repeating-linear-gradient(90deg, transparent 0 7px, rgba(255, 255, 255, .45) 8px),
+    repeating-linear-gradient(0deg, transparent 0 6px, rgba(255, 255, 255, .45) 7px);
+  box-shadow: 0 0 6px rgba(255, 255, 255, .55);
+  pointer-events: none;
+}
+
+.set-piece-goal--top { top: 0; }
+.set-piece-goal--bottom { bottom: 0; }
+
+.set-piece-marker-layer {
+  position: absolute;
+  inset: 30px 56px;
+  pointer-events: none;
+}
+
+.set-piece-marker {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 100px;
+  height: 44px;
+  padding: 2px 6px;
+  border: 1px solid #f97316;
+  border-radius: 999px;
+  background: #171411;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+
+.set-piece-marker.selected {
+  border-color: #86efac;
+}
+
+.set-piece-marker:disabled {
+  opacity: 1;
+  cursor: default;
+  touch-action: auto;
+}
+
+@media (max-width: 640px) {
+  .set-piece-container { padding: 10px; }
+  .set-piece-container button:not(.set-piece-marker) { max-width: 100%; }
+  .set-piece-view-controls button { flex: 1 1 125px; }
+}

@@ -217,11 +217,26 @@ code {
 .player-match-bench-card.selected-mvp {
   border-color: #fbbf24; box-shadow: 0 0 0 1px #fbbf24, 0 0 10px rgba(251, 191, 36, 0.25);
 }
+.match-scoreboard { container-type: inline-size; }
+.match-scoreboard-header, .match-scoreboard-row {
+  grid-template-columns: minmax(170px, 1.8fr) 58px 54px 54px 60px 75px 58px;
+}
+@container (max-width: 600px) {
+  .match-scoreboard-header { display: none !important; }
+  .match-scoreboard-row {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    min-height: 44px;
+  }
+  .match-scoreboard-row > :first-child { grid-column: 1 / -1; overflow-wrap: anywhere; }
+  .match-scoreboard-row > span { min-width: 0; }
+}
 
 @media (max-width: 700px) {
   .pitch-board { height: 500px; }
 }
 @media (max-width: 640px) {
+  .player-match-lineup .pitch-node { min-height: 44px; min-width: 44px; justify-content: center; }
+  .player-match-bench-card { min-height: 44px; }
   .pitch-player-card {
     width: min(98px, 18cqw);
     min-width: 0;
@@ -234,7 +249,7 @@ code {
     margin-bottom: -1px;
     font-size: 7px;
   }
-  .pitch-player-name { font-size: 8px; }
+  .pitch-player-name { font-size: 10px; }
   .pitch-player-role {
     max-width: 100%;
     overflow: hidden;

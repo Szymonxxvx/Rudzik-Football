@@ -3,6 +3,24 @@ import type { Athlete } from '@/types/athlete'
 import type { MatchPlayerStat, MatchRecord, MatchScoreboardEntry } from '@/types/match'
 import { getPositionOrder } from '@/utils/athletes'
 
+export function redactHiddenLineupsForStorage(matches: MatchRecord[]): MatchRecord[] {
+  return matches.map(match => {
+    if (!match.hideLineup) return match
+    const visible = { ...match, playerStats: match.playerStats.map(stat => {
+      const item = { ...stat }
+      delete item.role
+      delete item.pitchSlotId
+      delete item.pitchRoleLabel
+      delete item.minutes
+      return item
+    }) }
+    delete visible.formation
+    delete visible.setPieces
+    delete visible.coachPrivateNote
+    return visible
+  })
+}
+
 export function getSortedMatchPlayers(
   match: MatchRecord,
   athletes: Athlete[],

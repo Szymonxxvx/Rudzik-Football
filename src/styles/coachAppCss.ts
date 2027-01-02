@@ -842,6 +842,8 @@ export const COACH_CSS = `
           .bench-scroll-grid { grid-template-columns: 1fr; }
         }
         @media(max-width: 450px) {
+          .nav-item { gap: 5px; padding: 11px 5px; }
+          .nav-icon { flex: 0 0 18px; width: 18px; font-size: 16px; }
           .content { padding: 18px 12px; }
           .panel { padding: 15px; }
           .dashboard-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

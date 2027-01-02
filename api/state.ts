@@ -13,6 +13,7 @@ import {
   writeAppState
 } from '../server/security.js'
 import { preparePlayerChallenges } from '../server/player-challenges.js'
+import { redactHiddenMatchLineups, restoreHiddenMatchLineups, validMatchTactics } from '../server/player-matches.js'
 import { nextStateUpdatedAt } from '../server/state-version.js'
 
 function respondError(response: ApiResponse, status: number, message: string) {
@@ -115,6 +116,9 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       delete payload.departures
       delete payload.positionNeeds
       delete payload.feedbackRead
+      if (Array.isArray(payload.matches)) {
+        payload.matches = redactHiddenMatchLineups(payload.matches)
+      }
       if (Array.isArray(payload.athletes)) {
         payload.athletes = payload.athletes.map(athlete =>
           isRecord(athlete) ? withoutPin(athlete) : athlete
@@ -179,6 +183,11 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       respondError(response, 400, 'Invalid match description.')
       return
     }
+    if (session.role === 'coach' && Array.isArray(body.payload.matches) &&
+        body.payload.matches.some(match => isRecord(match) && !validMatchTactics(match))) {
+      respondError(response, 400, 'Invalid match tactics.')
+      return
+    }
     if (session.role === 'coach' && Array.isArray(body.payload.tests) &&
         body.payload.tests.some(test => isRecord(test) && test.description !== undefined &&
           (typeof test.description !== 'string' || test.description.length > 2000))) {
@@ -210,6 +219,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       nextState = mergePlayerPayload({ ...state, challenges: playerChallenges?.current }, {
           ...body.payload,
           challenges: playerChallenges?.proposed,
+          matches: restoreHiddenMatchLineups(state.matches, body.payload.matches),
           ...(Object.hasOwn(state, 'feedbackRead') ? { feedbackRead: state.feedbackRead } : {}),
           measurements: restoreOtherTestComments(state.measurements, body.payload.measurements, session.athleteId as number)
         }, session.athleteId as number)

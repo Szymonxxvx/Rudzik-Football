@@ -127,3 +127,105 @@ test('test comments are private, editable only by their owner and survive player
     }
   }
 })
+
+test('hidden lineup and set pieces are withheld, preserved on player save, and revealed to players when enabled', async () => {
+  const previousFetch = globalThis.fetch
+  const oldEnv = { ...process.env }
+  process.env.SUPABASE_URL = 'https://example.invalid'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'test'
+  process.env.APP_SESSION_SECRET = 'a'.repeat(32)
+  const variant = { id: 'a', name: 'Wariant A', category: 'corner-attack', note: 'Krótko', players: [{ athleteId: 1, x: 10, y: 20 }] }
+  let state = {
+    coachPin: '12345678',
+    athletes: [
+      { id: 1, name: 'A', pin: '1234', statsConsentAcceptedAt: '2026-01-01' },
+      { id: 2, name: 'B', pin: '5678', statsConsentAcceptedAt: '2026-01-01' }
+    ],
+    tests: [], measurements: [], challenges: [], seasonGoals: [], trainingNotes: [],
+    matches: [{
+      id: 20, date: '2027-01-03', opponent: 'Rywale', result: '—', status: 'planned',
+      formation: '1-4-3-3', hideLineup: true, coachPrivateNote: 'Tajny skład', setPieces: [variant],
+      playerStats: [
+        { athleteId: 1, role: 'starter', pitchSlotId: 'st', pitchRoleLabel: 'Napastnik', minutes: 0, goals: 0, assists: 0 },
+        { athleteId: 2, role: 'bench', minutes: 0, goals: 0, assists: 0 }
+      ]
+    }]
+  }
+  globalThis.fetch = async (_input, init) => {
+    if (init?.method === 'GET') return Response.json({ payload: state })
+    if (init?.method === 'POST') {
+      state = JSON.parse(String(init.body)).payload
+      return new Response(null, { status: 204 })
+    }
+    throw new Error('Unexpected method')
+  }
+  function cookie(role, athleteId) {
+    let value = ''
+    setSessionCookie({ setHeader: (_name, header) => { value = String(header).split(';')[0] } }, createSession(role, athleteId))
+    return value
+  }
+  async function call(method, body, sessionCookie) {
+    let status = 200
+    let result
+    const response = {
+      setHeader() {},
+      status(code) { status = code; return this },
+      json(data) { result = data },
+      end() {}
+    }
+    await stateHandler({ method, headers: { cookie: sessionCookie }, body }, response)
+    return { status, result }
+  }
+  try {
+    const player = cookie('player', 1)
+    const coach = cookie('coach')
+    const coachInitial = await call('GET', undefined, coach)
+    assert.equal(coachInitial.result.payload.matches[0].playerStats[0].role, 'starter')
+    assert.deepEqual(coachInitial.result.payload.matches[0].setPieces, [variant])
+    const read = await call('GET', undefined, player)
+    const hidden = read.result.payload.matches[0]
+    assert.equal(hidden.hideLineup, true)
+    for (const field of ['formation', 'coachPrivateNote', 'setPieces']) assert.equal(field in hidden, false)
+    for (const stat of hidden.playerStats) {
+      for (const field of ['role', 'pitchSlotId', 'pitchRoleLabel', 'minutes']) assert.equal(field in stat, false)
+    }
+    const forged = structuredClone(read.result.payload)
+    forged.matches[0].playerStats[0].role = 'bench'
+    assert.equal((await call('POST', { payload: forged }, player)).status, 400)
+    const forgedTactics = structuredClone(read.result.payload)
+    forgedTactics.matches[0].setPieces = []
+    assert.equal((await call('POST', { payload: forgedTactics }, player)).status, 400)
+    const forgedVisibility = structuredClone(read.result.payload)
+    forgedVisibility.matches[0].hideLineup = false
+    assert.equal((await call('POST', { payload: forgedVisibility }, player)).status, 400)
+    read.result.payload.matches[0].playerStats[0].playerNote = 'Gotowy'
+    assert.equal((await call('POST', { payload: read.result.payload }, player)).status, 200)
+    assert.equal(state.matches[0].playerStats[0].playerNote, 'Gotowy')
+    assert.equal(state.matches[0].playerStats[0].role, 'starter')
+    assert.equal(state.matches[0].playerStats[0].pitchSlotId, 'st')
+    assert.deepEqual(state.matches[0].setPieces, [variant])
+    assert.equal(state.matches[0].coachPrivateNote, 'Tajny skład')
+
+    const coachRead = await call('GET', undefined, coach)
+    coachRead.result.payload.matches[0].setPieces[0].players[0].x = 101
+    assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 400)
+    coachRead.result.payload.matches[0].setPieces[0].players[0].x = 10
+    coachRead.result.payload.matches[0].setPieces[0].goal = 'invalid'
+    assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 400)
+    coachRead.result.payload.matches[0].setPieces[0].goal = 'defense'
+    variant.goal = 'defense'
+    coachRead.result.payload.matches[0].hideLineup = false
+    assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 200)
+    const visible = (await call('GET', undefined, player)).result.payload.matches[0]
+    assert.equal(visible.formation, '1-4-3-3')
+    assert.equal(visible.playerStats[0].role, 'starter')
+    assert.deepEqual(visible.setPieces, [variant])
+    assert.equal((await call('POST', { payload: (await call('GET', undefined, player)).result.payload }, player)).status, 200)
+  } finally {
+    globalThis.fetch = previousFetch
+    for (const key of ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'APP_SESSION_SECRET']) {
+      if (oldEnv[key] === undefined) delete process.env[key]
+      else process.env[key] = oldEnv[key]
+    }
+  }
+})

@@ -38,6 +38,15 @@ export type MatchMvpVote = {
   changeCount?: number
 }
 
+export type SetPieceVariant = {
+  id: string
+  name: string
+  category: 'corner-attack' | 'corner-defense' | 'free-kick' | 'penalty' | 'other'
+  goal?: 'attack' | 'defense'
+  note: string
+  players: Array<{ athleteId: number, x: number, y: number }>
+}
+
 export type MatchRecord = {
   id: number
   date: string
@@ -49,6 +58,8 @@ export type MatchRecord = {
   opponent: string
   result: string
   formation?: string
+  hideLineup?: boolean
+  setPieces?: SetPieceVariant[]
   status?: 'planned' | 'completed'
   coachPrivateNote?: string
   periodAverageRating?: number

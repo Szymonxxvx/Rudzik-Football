@@ -24,7 +24,7 @@ import { addDaysToDate, buildMonthCells, getWeekRangeForDate } from '@/utils/dat
 import { normalizeFormScore } from '@/utils/formScore'
 import { formatNumber } from '@/utils/format'
 import { compressImageFile } from '@/utils/image'
-import { getMatchPerformanceRating, getMatchScore, isRoundSummaryMatch } from '@/utils/matchStats'
+import { getMatchPerformanceRating, getMatchScore, isRoundSummaryMatch, redactHiddenLineupsForStorage } from '@/utils/matchStats'
 import { getSeasonGoalProgress } from '@/utils/seasonGoals'
 import { bestAttempt, getDifference, getSportTestCategory, getTestBodyPart, parseAttempts } from '@/utils/sportTests'
 import { isRecord } from '@/utils/typeGuards'
@@ -460,6 +460,8 @@ export function useAppController() {
   const setMatchLocation = useAppStore(s => s.setMatchLocation)
   const matchDescription = useAppStore(s => s.matchDescription)
   const setMatchDescription = useAppStore(s => s.setMatchDescription)
+  const matchHideLineup = useAppStore(s => s.matchHideLineup)
+  const setMatchHideLineup = useAppStore(s => s.setMatchHideLineup)
   const matchType = useAppStore(s => s.matchType)
   const setMatchType = useAppStore(s => s.setMatchType)
   const matchTypeFilter = useAppStore(s => s.matchTypeFilter)
@@ -727,7 +729,7 @@ export function useAppController() {
   }, [measurements])
 
   useEffect(() => {
-    localStorage.setItem('rudzik-football-matches', JSON.stringify(matches))
+    localStorage.setItem('rudzik-football-matches', JSON.stringify(redactHiddenLineupsForStorage(matches)))
   }, [matches])
 
   useEffect(() => {
@@ -895,7 +897,8 @@ export function useAppController() {
         time: m.time ?? '',
         shortLabel: `${timePrefix}vs ${m.opponent}`,
         fullTitle: `${m.matchType === 'friendly' ? 'Sparing' : m.matchType === 'league' ? 'Mecz ligowy' : 'Mecz'}: vs ${m.opponent}${!isPlanned && m.result && m.result !== '—' ? ` (${m.result})` : ''}`,
-        subtitle: [isPlanned ? '⏳ Zaplanowany mecz' : `✓ Rozegrany (${m.result})`, m.description].filter(Boolean).join('\n'),
+        subtitle: isPlanned ? '⏳ Zaplanowany mecz' : `✓ Rozegrany (${m.result})`,
+        description: m.description,
         status: m.status ?? 'completed',
         matchType: m.matchType,
         meetingTime: m.meetingTime,
@@ -974,6 +977,8 @@ export function useAppController() {
           assists: 0
         }))
       }
+      protectedChangesVersion.current += 1
+      skipNextCloudPush.current = false
       setMatches(current => [newMatch, ...current])
       showToast(`Dodano zaplanowany mecz „vs ${cleanTitle}” na ${calSelectedDate}! Widzą go już zawodnicy w kalendarzu, a skład na boisku możesz ustawić w zakładce Mecze.`)
     } else if (calNewType === 'training') {
@@ -3608,6 +3613,7 @@ export function useAppController() {
     setMatchMeetingTime('')
     setMatchLocation('')
     setMatchDescription('')
+    setMatchHideLineup(false)
     setMatchType('league')
     setMatchResult('')
     setMatchFormation('1-4-3-3')
@@ -3633,6 +3639,7 @@ export function useAppController() {
     setMatchMeetingTime(match.meetingTime ?? '')
     setMatchLocation(match.location ?? '')
     setMatchDescription(match.description ?? '')
+    setMatchHideLineup(match.hideLineup === true)
     setMatchType(match.matchType ?? 'league')
     setMatchOpponent(match.opponent)
     setMatchResult(match.result === '—' ? '' : match.result)
@@ -3762,6 +3769,7 @@ export function useAppController() {
       meetingTime: matchMeetingTime.trim() || undefined,
       location: matchLocation.trim() || undefined,
       description: matchDescription.trim() || undefined,
+      hideLineup: matchHideLineup,
       matchType,
       opponent: matchOpponent.trim(),
       result: matchResult.trim() || '—',
@@ -3771,11 +3779,13 @@ export function useAppController() {
       playerStats
     }
 
+    protectedChangesVersion.current += 1
+    skipNextCloudPush.current = false
     if (editingMatchId !== null) {
       setMatches(current =>
         current.map(m =>
           m.id === editingMatchId
-            ? { id: m.id, ...matchPayload, mvpVotes: m.mvpVotes ?? [] }
+            ? { id: m.id, ...matchPayload, ...(m.setPieces ? { setPieces: m.setPieces } : {}), mvpVotes: m.mvpVotes ?? [] }
             : m
         )
       )
@@ -3797,6 +3807,12 @@ export function useAppController() {
         ? 'Zaplanowany mecz, skład i zadania taktyczne zostały zapisane!'
         : 'Mecz został zapisany wraz ze statystykami i rozliczeniem zadań!'
     )
+  }
+
+  function updateMatchTactics(id: number, patch: Pick<MatchRecord, 'hideLineup'> | Pick<MatchRecord, 'setPieces'>) {
+    protectedChangesVersion.current += 1
+    skipNextCloudPush.current = false
+    setMatches(current => current.map(match => match.id === id ? { ...match, ...patch } : match))
   }
 
   function generateMatchPeriodSummary() {
@@ -4814,6 +4830,11 @@ export function useAppController() {
                           {ev.subtitle}
                         </div>
                       )}
+                      {ev.sourceType === 'match' && ev.description && (
+                        <div style={{ fontSize: 13, marginTop: 8, whiteSpace: 'pre-wrap' }}>
+                          <strong>Opis meczu:</strong> {ev.description}
+                        </div>
+                      )}
                       {ev.sourceType === 'match' && (ev.meetingTime || ev.location) && (
                         <div className="muted" style={{ fontSize: 12, marginTop: 5, lineHeight: 1.5 }}>
                           {ev.meetingTime && <div>🕒 Zbiórka: {ev.meetingTime}</div>}
@@ -4846,7 +4867,7 @@ export function useAppController() {
                           if (target) startEditMatch(target, false)
                         }}
                       >
-                        ⚽ Otwórz boisko taktyczne i skład →
+                        ✏️ Edytuj mecz, opis i skład →
                       </button>
                     </div>
                   )}
@@ -4972,7 +4993,7 @@ export function useAppController() {
 
               <label style={{ display: 'block', marginTop: 10 }}>
                 <span className="muted" style={{ fontSize: 12 }}>
-                  {calNewType === 'match' ? 'Dodatkowy opis (opcjonalnie)' : 'Miejsce / krótki opis (opcjonalnie)'}
+                  {calNewType === 'match' ? 'Opis meczu / wytyczne przedmeczowe (opcjonalnie)' : 'Miejsce / krótki opis (opcjonalnie)'}
                 </span>
                 <textarea
                   className="field"
@@ -5220,6 +5241,7 @@ export function useAppController() {
     matchCoachNote,
     matchDate,
     matchDescription,
+    matchHideLineup,
     matchDraftStats,
     matchFormation,
     matchLocation,
@@ -5364,6 +5386,7 @@ export function useAppController() {
     setMatchCoachNote,
     setMatchDate,
     setMatchDescription,
+    setMatchHideLineup,
     setMatchLocation,
     setMatchMeetingTime,
     setMatchModalAthleteId,
@@ -5526,6 +5549,7 @@ export function useAppController() {
     trainingWinningEnabled,
     trainingWinningLabel,
     updateDraftStat,
+    updateMatchTactics,
     updateSeasonStatsDraft,
     updateTrainingInlineField,
     verifyCoachPinAndExitSurvey,

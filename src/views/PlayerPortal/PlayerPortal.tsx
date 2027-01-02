@@ -2,6 +2,7 @@ import { PLAYER_PORTAL_CSS } from '@/styles/playerPortalCss'
 import type { AppController } from '@/hooks/useAppController'
 import { PlayerReturnToPlay } from '@/views/ReturnToPlay/ReturnToPlay'
 import { PlayerTestComment } from '@/views/SportTests/PlayerTestComment'
+import { SetPiecesBoard } from '@/views/Matches/SetPiecesBoard'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
 import { PlayerSilhouette } from '@/components/shared/PlayerSilhouette'
@@ -1463,7 +1464,7 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                               ) : (
                                 <span className="status-completed-pill">✓ MECZ ROZEGRANY ({activeSurveyMatch.result})</span>
                               )}
-                              {activePlayerSlot ? (
+                              {activeSurveyMatch.hideLineup ? null : activePlayerSlot ? (
                                 <span className="place-pill">
                                   ⚽ Wyjściowa 11{activeMatchPlayerStat.pitchRoleLabel || activePlayerSlot.label ? ` • Pozycja: ${activeMatchPlayerStat.pitchRoleLabel ?? activePlayerSlot.label}` : ''}
                                 </span>
@@ -1525,7 +1526,9 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                             )}
                           </div>
 
-                          <div className="player-match-lineup">
+                          {activeSurveyMatch.hideLineup ? (
+                            <div className="player-match-lineup">Skład zostanie podany przed meczem.</div>
+                          ) : <div className="player-match-lineup">
                             <strong style={{ fontSize: 14 }}>🟢 Skład meczowy{activeSurveyMatch.formation ? ` · ${activeSurveyMatch.formation}` : ''}</strong>
                             {!isPlannedMatch && (
                               <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>
@@ -1629,9 +1632,13 @@ export function PlayerPortal({ ctx }: { ctx: AppController }) {
                                 </div>
                               )}
                             </div>
-                          </div>
+                          </div>}
 
-                          {!isPlannedMatch && (
+                          {!activeSurveyMatch.hideLineup && (activeSurveyMatch.setPieces?.length ?? 0) > 0 && (
+                            <SetPiecesBoard variants={activeSurveyMatch.setPieces ?? []}
+                              starters={matchSlots.flatMap(slot => startersBySlot[slot.id]?.athlete ? [startersBySlot[slot.id].athlete] : [])} />
+                          )}
+                          {!isPlannedMatch && !activeSurveyMatch.hideLineup && (
                             <div className="coach-feedback-box player-match-mvp" style={{ marginTop: 14 }}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, flexWrap: 'wrap' }}>
                                 <div>

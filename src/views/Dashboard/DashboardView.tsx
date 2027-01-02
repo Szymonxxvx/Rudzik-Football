@@ -1,8 +1,10 @@
 import type { AppController } from '@/hooks/useAppController'
 import { ReturnToPlayNotice } from '@/views/ReturnToPlay/ReturnToPlay'
+import { getChallengeParticipation } from '@/utils/challengeParticipation'
 
 export function DashboardView({ ctx }: { ctx: AppController }) {
-  const { activeAthletes, athletes, completedMatchesOnly, featuredChallenge, injuredAthletes, openPlayerPortal, overallGroupAverage, returnToPlay, seasonGoalsWithProgress, setActive, setMatchesSubTab, setSelectedAthlete, setShowReturnToPlay, setTestCategoryView, totalTeamCleanSheets } = ctx
+  const { activeAthletes, completedMatchesOnly, featuredChallenge, injuredAthletes, openPlayerPortal, overallGroupAverage, returnToPlay, seasonGoalsWithProgress, setActive, setMatchesSubTab, setSelectedAthlete, setShowReturnToPlay, setTestCategoryView, totalTeamCleanSheets } = ctx
+  const challengeParticipation = getChallengeParticipation(activeAthletes, featuredChallenge?.entries ?? [])
 
   return (
     <>
@@ -22,7 +24,7 @@ export function DashboardView({ ctx }: { ctx: AppController }) {
             </div>
             <h3 style={{ margin: '6px 0 4px', fontSize: 19 }}>{featuredChallenge.title}</h3>
             <div className="muted" style={{ fontSize: 13 }}>
-              Ukończyło / zgłosiło: <strong style={{ color: '#ffffff' }}>{featuredChallenge.entries.length} / {athletes.length}</strong> zawodników
+              Ukończyło / zgłosiło: <strong style={{ color: '#ffffff' }}>{challengeParticipation.completed} / {challengeParticipation.total}</strong> zawodników
             </div>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

@@ -165,6 +165,7 @@ export type AppValues = {
   matchMeetingTime: string
   matchLocation: string
   matchDescription: string
+  matchHideLineup: boolean
   matchType: 'league' | 'friendly'
   matchTypeFilter: 'all' | 'league' | 'friendly'
   matchOpponent: string
@@ -451,6 +452,7 @@ function createInitialValues(): AppValues {
     matchMeetingTime: '',
     matchLocation: '',
     matchDescription: '',
+    matchHideLineup: false,
     matchType: 'league',
     matchTypeFilter: 'all',
     matchOpponent: '',

@@ -1,6 +1,7 @@
 import type { AppController } from '@/hooks/useAppController'
 import { MatchMvpBadge } from '@/components/shared/MatchMvpBadge'
 import { MatchStatsLine } from '@/components/shared/MatchStatsLine'
+import { SetPiecesBoard } from '@/views/Matches/SetPiecesBoard'
 import { FORMATIONS } from '@/constants/formations'
 import { positions } from '@/constants/positions'
 import type { Athlete } from '@/types/athlete'
@@ -8,9 +9,10 @@ import type { MatchPlayerStat, MatchScoreboardEntry } from '@/types/match'
 import type { GoalBodyPart } from '@/types/test'
 import { getAthleteShirtNumber, getPlayerInitials, getShortPlayerName, sortAthletesByPosition } from '@/utils/athletes'
 import { formatMatchSelfRating, getMatchLineup, getMatchMvpLeaders, getMatchMvpVoteCounts, getMatchPerformanceRating, getSortedMatchPlayers } from '@/utils/matchStats'
+import { getPitchSlotCandidates } from '@/utils/setPieces'
 
 export function MatchesView({ ctx }: { ctx: AppController }) {
-  const { activeAthletes, activePitchSlotId, addDraftTacticalInstruction, assignPlayerToBench, assignPlayerToPitchSlot, athletes, copySurveyLink, deleteMatch, displayAthletesByPosition, editingMatchId, editingMatchNoteId, editingMatchNoteText, generateMatchPeriodSummary, getMatchAverages, handleFormationChange, matchCoachNote, matchDate, matchDescription, matchDraftStats, matchFormation, matchLocation, matchMeetingTime, matchModalAthleteId, matchOpponent, matchResult, matchStatus, matchTime, matchType, matchTypeFilter, matches, matchesSubTab, newTacticalInputByPlayer, removeDraftTacticalInstruction, removePlayerFromSquad, resetMatchForm, saveEditedCoachMatchNote, saveMatch, saveMatchPeriodSummary, setActivePitchSlotId, setDraftTacticalStatus, setEditingMatchNoteId, setEditingMatchNoteText, setMatchCoachNote, setMatchDate, setMatchDescription, setMatchLocation, setMatchMeetingTime, setMatchModalAthleteId, setMatchOpponent, setMatchResult, setMatchStatus, setMatchTime, setMatchType, setMatchTypeFilter, setMatchesSubTab, setNewTacticalInputByPlayer, setPostMatchCommentDraft, setPostMatchCommentTarget, setSummaryDraft, setSummaryEndDate, setSummaryError, setSummaryFormation, setSummaryResultInput, setSummaryStartDate, startEditMatch, startNewMatchBuilder, summaryDraft, summaryEndDate, summaryError, summaryFormation, summaryResultInput, summaryStartDate, toggleCleanSheetForDefendersAndGk, updateDraftStat } = ctx
+  const { activeAthletes, activePitchSlotId, addDraftTacticalInstruction, assignPlayerToBench, assignPlayerToPitchSlot, athletes, copySurveyLink, deleteMatch, displayAthletesByPosition, editingMatchId, editingMatchNoteId, editingMatchNoteText, generateMatchPeriodSummary, getMatchAverages, handleFormationChange, matchCoachNote, matchDate, matchDescription, matchDraftStats, matchFormation, matchHideLineup, matchLocation, matchMeetingTime, matchModalAthleteId, matchOpponent, matchResult, matchStatus, matchTime, matchType, matchTypeFilter, matches, matchesSubTab, newTacticalInputByPlayer, removeDraftTacticalInstruction, removePlayerFromSquad, resetMatchForm, saveEditedCoachMatchNote, saveMatch, saveMatchPeriodSummary, setActivePitchSlotId, setDraftTacticalStatus, setEditingMatchNoteId, setEditingMatchNoteText, setMatchCoachNote, setMatchDate, setMatchDescription, setMatchHideLineup, setMatchLocation, setMatchMeetingTime, setMatchModalAthleteId, setMatchOpponent, setMatchResult, setMatchStatus, setMatchTime, setMatchType, setMatchTypeFilter, setMatchesSubTab, setNewTacticalInputByPlayer, setPostMatchCommentDraft, setPostMatchCommentTarget, setSummaryDraft, setSummaryEndDate, setSummaryError, setSummaryFormation, setSummaryResultInput, setSummaryStartDate, startEditMatch, startNewMatchBuilder, summaryDraft, summaryEndDate, summaryError, summaryFormation, summaryResultInput, summaryStartDate, toggleCleanSheetForDefendersAndGk, updateDraftStat, updateMatchTactics } = ctx
 
   const currentSlots = FORMATIONS[matchFormation] ?? FORMATIONS['1-4-3-3']
   const startersMapBySlot: Record<string, Athlete> = {}
@@ -422,12 +424,12 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
               0
             )
             const renderScoreboardRows = (players: MatchScoreboardEntry[]) => (
-              <div style={{ overflowX: 'auto' }}>
-                <div style={{ minWidth: 650 }}>
+              <div className="match-scoreboard">
+                <div>
                   <div
+                    className="match-scoreboard-header"
                     style={{
                       display: 'grid',
-                      gridTemplateColumns: 'minmax(170px, 1.8fr) 58px 54px 54px 60px 75px 58px',
                       gap: 8,
                       padding: '7px 10px',
                       color: '#a1a1aa',
@@ -453,6 +455,7 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                     return (
                       <button
                         type="button"
+                        className="match-scoreboard-row"
                         key={athlete.id}
                         onClick={() => {
                           setPostMatchCommentTarget({ matchId: match.id, athleteId: athlete.id })
@@ -461,7 +464,6 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                         aria-label={`Otwórz komentarz pomeczowy: ${athlete.name}`}
                         style={{
                           display: 'grid',
-                          gridTemplateColumns: 'minmax(170px, 1.8fr) 58px 54px 54px 60px 75px 58px',
                           alignItems: 'center',
                           gap: 8,
                           width: '100%',
@@ -629,6 +631,14 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                   </div>
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 190 }}>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <input type="checkbox" checked={match.hideLineup === true}
+                        onChange={event => {
+                          const hideLineup = event.target.checked
+                          updateMatchTactics(match.id, { hideLineup })
+                        }} />
+                      Ukryj pierwszy skład
+                    </label>
                     <button
                       className="primary"
                       style={{ padding: '10px 14px', fontSize: 12 }}
@@ -661,6 +671,11 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                     </button>
                   </div>
                 </div>
+                <details style={{ marginTop: 14 }}>
+                  <summary style={{ cursor: 'pointer', fontWeight: 800 }}>Stałe fragmenty gry ({match.setPieces?.length ?? 0})</summary>
+                  <SetPiecesBoard variants={match.setPieces ?? []} starters={startingPlayers.map(player => player.athlete)}
+                    onChange={setPieces => updateMatchTactics(match.id, { setPieces })} />
+                </details>
                 {!isPlannedMatch && (
                   <details
                     className="slider-box"
@@ -1163,6 +1178,10 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                 <span className="muted">Opis meczu (widoczny dla zawodników)</span>
                 <textarea className="field" rows={3} maxLength={2000} value={matchDescription} onChange={e => setMatchDescription(e.target.value)} />
               </label>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
+                <input type="checkbox" checked={matchHideLineup} onChange={event => setMatchHideLineup(event.target.checked)} />
+                Ukryj pierwszy skład przed zawodnikami
+              </label>
 
               <div className="lineup-builder-grid">
                 {/* LEWA KOLUMNA: WYSOKIE BOISKO TAKTYCZNE (580px) */}
@@ -1265,6 +1284,11 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                     const selectedSlotObj = currentSlots.find(s => s.id === activePitchSlotId)
                     if (!selectedSlotObj) return null
                     const currentHolder = startersMapBySlot[selectedSlotObj.id]
+                    const candidates = getPitchSlotCandidates(
+                      currentHolder?.inactive ? [...activeAthletes, currentHolder] : activeAthletes,
+                      matchDraftStats,
+                      currentHolder?.id
+                    )
 
                     return (
                       <div style={{
@@ -1294,7 +1318,7 @@ export function MatchesView({ ctx }: { ctx: AppController }) {
                           >
                             <option value="">-- Wybierz zawodnika --</option>
                             {positions.map(positionOption => {
-                              const athletesAtPosition = activeAthletes.filter(
+                              const athletesAtPosition = candidates.filter(
                                 athlete => athlete.position === positionOption
                               )
 

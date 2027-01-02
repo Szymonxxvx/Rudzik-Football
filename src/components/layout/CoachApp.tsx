@@ -57,7 +57,14 @@ export function CoachApp({ ctx }: { ctx: AppController }) {
               >
                 <span className="nav-icon">{menuIcons[item]}</span>
                 {item}
-                {item === 'Zawodnicy' && returnToPlay.loaded && !returnToPlay.error && <span className="rtp-badge" style={{ marginLeft: 8 }}>{injuredAthletes}</span>}
+                {item === 'Zawodnicy' && (
+                  <>
+                    <span className="badge" title="Aktywni zawodnicy w kadrze" style={{ margin: '0 0 0 auto' }}>{activeAthletes.length}</span>
+                    {returnToPlay.loaded && !returnToPlay.error && injuredAthletes > 0 && (
+                      <span className="rtp-badge" title="Kontuzjowani zawodnicy">🩹 {injuredAthletes}</span>
+                    )}
+                  </>
+                )}
               </button>
             ))}
           </nav>

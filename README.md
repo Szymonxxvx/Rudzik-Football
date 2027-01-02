@@ -96,6 +96,26 @@ API odrzuca zapis, jeśli wykryje starszą wersję danych; przed odświeżeniem
 należy zachować niezapisane zmiany. Sprawdzenie i zapis całego dokumentu nie
 są atomowe, więc nie eliminują wszystkich konfliktów równoczesnych sesji.
 
+## Skład i stałe fragmenty gry
+
+Trener może ukryć skład przy tworzeniu, edycji lub na liście meczów. Dopóki
+skład jest ukryty, API nie zwraca zawodnikom formacji, ról, pozycji, minut
+ani wariantów SFG; trener nadal je widzi i może odkryć przełącznikiem.
+Warianty SFG tworzy się na liście meczów, wybierając zawodnika z pierwszego
+składu i klikając boisko lub zmieniając współrzędne suwakami. Pionki osób
+usuniętych z XI są ukrywane, ale pozostają w wariancie i wracają po ponownym
+przypisaniu do składu. Warianty wraz z notatkami są widoczne zawodnikom po
+odkryciu składu.
+Rożne przybliżają właściwą bramkę; przy rzucie wolnym trener wybiera bramkę
+(domyślnie przeciwnika). Przycisk pełnego boiska pozwala wrócić do całego
+planu. Pionki można przeciągać dotykiem, a dokładne położenie ustawić suwakami.
+
+Nowe pola są przechowywane w istniejącym `app_state`; migracja nie jest
+potrzebna. Lokalna kopia ukrytego składu nie zawiera powyższych danych,
+więc pełny podgląd trenera po ponownym otwarciu wymaga synchronizacji.
+Ukrycie nie cofa informacji wcześniej pobranych lub zapamiętanych przez
+zawodnika; otwarte sesje pobierają aktualizację podczas synchronizacji.
+
 Pseudonimy i PIN-y nie anonimizują danych o zdrowiu. Przed użyciem administrator
 musi ustalić właściwą podstawę prawną i zasady informowania, przechowywania
 oraz usuwania takich danych; dotychczasowa zgoda na statystyki nie stanowi

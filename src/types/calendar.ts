@@ -16,6 +16,7 @@ export type UnifiedCalendarItem = {
   shortLabel: string
   fullTitle: string
   subtitle?: string
+  description?: string
   status?: 'planned' | 'completed'
   matchType?: 'league' | 'friendly'
   meetingTime?: string

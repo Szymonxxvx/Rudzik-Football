@@ -1,8 +1,9 @@
 import type { AppController } from '@/hooks/useAppController'
+import { getChallengeParticipation } from '@/utils/challengeParticipation'
 import { positions } from '@/constants/positions'
 
 export function ChallengesView({ ctx }: { ctx: AppController }) {
-  const { activeAthletes, athletes, chDescription, chDirection, chEndDate, chMode, chRequirePhoto, chStartDate, chTitle, chUnit, challenges, coachChEntryAthleteId, coachChEntryValue, copyChallengeLink, createChallenge, deleteChallenge, displayAthletesByPosition, getChallengeRankingRows, openPlayerPortal, removeChallengeEntry, renderRankingTable, saveCoachChallengeEntry, setChDescription, setChDirection, setChEndDate, setChMode, setChRequirePhoto, setChStartDate, setChTitle, setChUnit, setCoachChEntryAthleteId, setCoachChEntryValue, setPreviewImage, toggleChallengeActive, toggleCompletionByCoach } = ctx
+  const { activeAthletes, chDescription, chDirection, chEndDate, chMode, chRequirePhoto, chStartDate, chTitle, chUnit, challenges, coachChEntryAthleteId, coachChEntryValue, copyChallengeLink, createChallenge, deleteChallenge, displayAthletesByPosition, getChallengeRankingRows, openPlayerPortal, removeChallengeEntry, renderRankingTable, saveCoachChallengeEntry, setChDescription, setChDirection, setChEndDate, setChMode, setChRequirePhoto, setChStartDate, setChTitle, setChUnit, setCoachChEntryAthleteId, setCoachChEntryValue, setPreviewImage, toggleChallengeActive, toggleCompletionByCoach } = ctx
 
   return (
     <>
@@ -117,8 +118,7 @@ export function ChallengesView({ ctx }: { ctx: AppController }) {
           </div>
         </section>
       ) : challenges.map(challenge => {
-        const completedCount = challenge.entries.length
-        const totalAthletes = athletes.length
+        const { completed: completedCount, total: totalAthletes } = getChallengeParticipation(activeAthletes, challenge.entries)
         const completionPct = totalAthletes > 0 ? Math.round((completedCount / totalAthletes) * 100) : 0
         const rankingRows = getChallengeRankingRows(challenge)
 
@@ -206,7 +206,7 @@ export function ChallengesView({ ctx }: { ctx: AppController }) {
                   challenge.unit ?? ''
                 )}
 
-                {athletes.length > 0 && (
+                {activeAthletes.length > 0 && (
                   <div className="test-card" style={{ marginTop: 14 }}>
                     <div className="small-label" style={{ fontWeight: 700, marginBottom: 8 }}>
                       + Dodaj lub popraw wynik ręcznie (Trener):
@@ -270,7 +270,7 @@ export function ChallengesView({ ctx }: { ctx: AppController }) {
             {challenge.mode === 'completion' && (
               <div className="test-card" style={{ marginTop: 16 }}>
                 <h3 style={{ marginTop: 0, fontSize: 15 }}>Status wykonania w drużynie</h3>
-                {athletes.length === 0 ? (
+                {activeAthletes.length === 0 ? (
                   <div className="empty-state">Dodaj zawodników w zakładce Zawodnicy.</div>
                 ) : displayAthletesByPosition.map(athlete => {
                   const entry = challenge.entries.find(e => e.athleteId === athlete.id)
