@@ -1,4 +1,4 @@
-import { test } from 'vitest'
+import { test, vi } from 'vitest'
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 
@@ -235,6 +235,8 @@ test('gracz może dołączyć nowy bieg po zatwierdzeniu wcześniejszych wpisów
 })
 
 test('zatwierdza bieg osobno, usuwa jego zdjęcie i cofa bonus po cofnięciu biegu', async () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-12-22T12:00:00Z'))
   const previousFetch = globalThis.fetch
   const oldEnv = { ...process.env }
   process.env.SUPABASE_URL = 'https://example.invalid'
@@ -247,14 +249,19 @@ test('zatwierdza bieg osobno, usuwa jego zdjęcie i cofa bonus po cofnięciu bie
     weeklyRatings: [{
       weekStart: today,
       weekEnd: today,
-      groupAverage: 90,
+      groupAverage: 95,
       entries: [{
-        athleteId: 4, finalRating: 90, displayRating: 90, beyondScaleBonus: 0,
+        athleteId: 4, finalRating: 95, displayRating: 95, beyondScaleBonus: 0,
         breakdown: {
           base: 60, attendancePts: 10, latePts: 0, winPts: 0,
           matchPts: 0, challengePts: 0, surveyPts: 20, coachPts: 0
         }
       }]
+    }, {
+      weekStart: '2026-12-15',
+      weekEnd: '2026-12-15',
+      groupAverage: 60,
+      entries: [{ athleteId: 4, finalRating: 60, displayRating: 60 }]
     }],
     challenges: [{
       id: 9, title: 'Miesięczny bieg na 10 km', mode: 'metric', unit: 'km',
@@ -272,6 +279,12 @@ test('zatwierdza bieg osobno, usuwa jego zdjęcie i cofa bonus po cofnięciu bie
             proofPath, submittedAt: today
           }
         ]
+      }]
+    }, {
+      id: 10,
+      entries: [{
+        athleteId: 4, completed: true, status: 'approved', awardedPoints: 3,
+        submittedAt: '2026-12-15', reviewedAt: `${today}T10:00:00.000Z`
       }]
     }]
   }
@@ -293,12 +306,11 @@ test('zatwierdza bieg osobno, usuwa jego zdjęcie i cofa bonus po cofnięciu bie
   }
 
   try {
-    const cookie = sessionCookie('coach')
     const sendReview = async decision => {
       const recorder = makeResponse()
       await handler({
         method: 'POST',
-        headers: { cookie },
+        headers: { cookie: sessionCookie('coach') },
         body: { action: 'review', challengeId: 9, athleteId: 4, runId, decision }
       }, recorder.response)
       assert.equal(recorder.status, 200)
@@ -311,13 +323,28 @@ test('zatwierdza bieg osobno, usuwa jego zdjęcie i cofa bonus po cofnięciu bie
     assert.equal(approved.challenge.entries[0].awardedPoints, 5)
     assert.equal(approved.challenge.entries[0].runs[1].status, 'approved')
     assert.equal('proofPath' in approved.challenge.entries[0].runs[1], false)
-    assert.equal(state.weeklyRatings[0].entries[0].finalRating, 95)
+    assert.equal(state.weeklyRatings[0].entries[0].finalRating, 100)
+    assert.equal(state.weeklyRatings[0].groupAverage, 100)
 
+    vi.setSystemTime(new Date('2026-12-29T12:00:00Z'))
     const revoked = await sendReview('rejected')
     assert.equal(revoked.challenge.entries[0].completed, false)
     assert.equal(revoked.challenge.entries[0].awardedPoints, 0)
-    assert.equal(state.weeklyRatings[0].entries[0].finalRating, 90)
+    assert.equal(state.weeklyRatings[0].entries[0].finalRating, 98)
+    assert.equal(state.weeklyRatings[0].groupAverage, 98)
+    assert.equal(state.weeklyRatings[1].entries[0].finalRating, 60)
+
+    const deleted = makeResponse()
+    await handler({
+      method: 'POST',
+      headers: { cookie: sessionCookie('coach') },
+      body: { action: 'deleteChallenge', challengeId: 10 }
+    }, deleted.response)
+    assert.equal(deleted.status, 200)
+    assert.equal(state.weeklyRatings[0].entries[0].finalRating, 95)
+    assert.equal(state.weeklyRatings[0].groupAverage, 95)
   } finally {
     restoreEnvironment(oldEnv, previousFetch)
+    vi.useRealTimers()
   }
 })

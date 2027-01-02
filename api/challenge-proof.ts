@@ -6,13 +6,11 @@ import {
 } from '../src/challenge-progress.js'
 import {
   getAdminClient,
-  getCurrentChallengeDate,
   getSession,
   isRecord,
   isSameOriginRequest,
   readAppState,
   readBody,
-  recalculateChallengeFormBonuses,
   sendMethodNotAllowed,
   setNoStore,
   writeAppState
@@ -82,6 +80,89 @@ function bonus(value: unknown) {
   return typeof value === 'number' && Number.isFinite(value)
     ? Math.max(0, Math.min(10, Math.round(value)))
     : 0
+}
+
+function getCurrentChallengeDate(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Warsaw',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(date)
+}
+
+function recalculateChallengeFormBonuses(
+  weeklyRatings: unknown[],
+  challenges: Record<string, unknown>[]
+) {
+  const awards = challenges.flatMap(challenge => {
+    if (!Array.isArray(challenge.entries)) return []
+    return challenge.entries.flatMap(entry => {
+      if (!isRecord(entry) || entry.completed !== true || entry.status !== 'approved') return []
+      const points = bonus(entry.awardedPoints)
+      if (!points) return []
+      if (typeof entry.reviewedAt !== 'string' || !Number.isFinite(Date.parse(entry.reviewedAt))) {
+        throw new Error('Invalid challenge review date.')
+      }
+      return [{ athleteId: entry.athleteId, date: getCurrentChallengeDate(new Date(entry.reviewedAt)), points }]
+    })
+  })
+
+  return weeklyRatings.map(week => {
+    if (!isRecord(week) || typeof week.weekStart !== 'string' ||
+        typeof week.weekEnd !== 'string' || !Array.isArray(week.entries)) {
+      throw new Error('Invalid weekly rating data.')
+    }
+    const { weekStart, weekEnd } = week
+    let changed = false
+    const entries = week.entries.map(entry => {
+      if (!isRecord(entry) || typeof entry.finalRating !== 'number' || !Number.isFinite(entry.finalRating)) {
+        throw new Error('Invalid player rating data.')
+      }
+      const points = awards
+        .filter(award => award.athleteId === entry.athleteId &&
+          award.date >= weekStart && award.date <= weekEnd)
+        .reduce((sum, award) => sum + award.points, 0)
+      const previousBonus = typeof entry.challengeFormBonus === 'number' ? entry.challengeFormBonus : 0
+      if (points === previousBonus) return entry
+
+      changed = true
+      const baseRating = typeof entry.challengeFormBaseRating === 'number'
+        ? entry.challengeFormBaseRating
+        : entry.finalRating
+      const baseDisplayRating = typeof entry.challengeFormBaseDisplayRating === 'number'
+        ? entry.challengeFormBaseDisplayRating
+        : entry.displayRating
+      const rest = { ...entry }
+      delete rest.challengeFormBonus
+      delete rest.challengeFormBaseRating
+      delete rest.challengeFormBaseDisplayRating
+      const adjusted = (value: number) => points
+        ? Math.round(Math.max(0, Math.min(100, value + points)))
+        : value
+      return {
+        ...rest,
+        finalRating: adjusted(baseRating),
+        ...(typeof baseDisplayRating === 'number' ? { displayRating: adjusted(baseDisplayRating) } : {}),
+        ...(points ? {
+          challengeFormBonus: points,
+          challengeFormBaseRating: baseRating,
+          ...(typeof baseDisplayRating === 'number' ? { challengeFormBaseDisplayRating: baseDisplayRating } : {})
+        } : {})
+      }
+    })
+    if (!changed) return week
+    const groupAverage = entries.length
+      ? Math.round(entries.reduce<number>((sum, entry) => {
+          const rating = typeof entry.displayRating === 'number' ? entry.displayRating : entry.finalRating
+          if (typeof rating !== 'number' || !Number.isFinite(rating)) {
+            throw new Error('Invalid player display rating.')
+          }
+          return sum + rating
+        }, 0) / entries.length)
+      : week.groupAverage
+    return { ...week, entries, groupAverage }
+  })
 }
 
 export default async function handler(request: ApiRequest, response: ApiResponse) {
