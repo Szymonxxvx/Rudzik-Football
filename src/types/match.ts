@@ -43,6 +43,7 @@ export type SetPieceVariant = {
   name: string
   category: 'corner-attack' | 'corner-defense' | 'free-kick' | 'penalty' | 'other'
   goal?: 'attack' | 'defense'
+  deliverySide?: 'left' | 'right'
   note: string
   players: Array<{ athleteId: number, x: number, y: number }>
 }

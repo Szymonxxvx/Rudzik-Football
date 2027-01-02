@@ -109,6 +109,9 @@ odkryciu składu.
 Rożne przybliżają właściwą bramkę; przy rzucie wolnym trener wybiera bramkę
 (domyślnie przeciwnika). Przycisk pełnego boiska pozwala wrócić do całego
 planu. Pionki można przeciągać dotykiem, a dokładne położenie ustawić suwakami.
+Strona rozegrania (domyślnie lewa, patrząc na boisko) określa bliższy i dalszy
+słupek. Przyciski ustawiają zawodnika w strefie, a legenda pokazuje zawodników
+aktualnie znajdujących się w danej strefie; przeciągnięcie zmienia legendę.
 
 Nowe pola są przechowywane w istniejącym `app_state`; migracja nie jest
 potrzebna. Lokalna kopia ukrytego składu nie zawiera powyższych danych,

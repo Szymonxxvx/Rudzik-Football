@@ -214,6 +214,10 @@ test('hidden lineup and set pieces are withheld, preserved on player save, and r
     assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 400)
     coachRead.result.payload.matches[0].setPieces[0].goal = 'defense'
     variant.goal = 'defense'
+    coachRead.result.payload.matches[0].setPieces[0].deliverySide = 'invalid'
+    assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 400)
+    coachRead.result.payload.matches[0].setPieces[0].deliverySide = 'right'
+    variant.deliverySide = 'right'
     coachRead.result.payload.matches[0].hideLineup = false
     assert.equal((await call('POST', { payload: coachRead.result.payload }, coach)).status, 200)
     const visible = (await call('GET', undefined, player)).result.payload.matches[0]

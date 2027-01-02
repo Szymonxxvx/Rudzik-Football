@@ -3,7 +3,11 @@ import type { PointerEvent } from 'react'
 import type { Athlete } from '@/types/athlete'
 import type { SetPieceVariant } from '@/types/match'
 import { getAthleteShirtNumber, getShortPlayerName } from '@/utils/athletes'
-import { getSetPieceFocus, getVisibleSetPiecePlayers } from '@/utils/setPieces'
+import {
+  getSetPieceFocus, getSetPiecePlayerZone, getSetPieceTarget, getSetPieceZonePosition,
+  getVisibleSetPiecePlayers, setPieceZoneLabels
+} from '@/utils/setPieces'
+import type { SetPieceZone } from '@/utils/setPieces'
 import './SetPiecesBoard.css'
 
 const categories: Record<SetPieceVariant['category'], string> = {
@@ -15,6 +19,7 @@ const categories: Record<SetPieceVariant['category'], string> = {
 }
 
 const clampPercentage = (value: number) => Math.max(0, Math.min(100, Math.round(value)))
+const zones: SetPieceZone[] = ['near', 'center', 'far']
 
 export function SetPiecesBoard({ variants, starters, onChange }: {
   variants: SetPieceVariant[]
@@ -35,6 +40,9 @@ export function SetPiecesBoard({ variants, starters, onChange }: {
   const visiblePlayers = selected ? getVisibleSetPiecePlayers(selected.players, starters) : []
   const hiddenCount = (selected?.players.length ?? 0) - visiblePlayers.length
   const marker = visiblePlayers.find(player => player.athleteId === selectedStarter?.id)
+  const target = selected ? getSetPieceTarget(selected) : 'attack'
+  const physicalZones: SetPieceZone[] = selected?.deliverySide === 'right'
+    ? ['far', 'center', 'near'] : zones
 
   function update(patch: Partial<SetPieceVariant>) {
     if (selected && onChange) onChange(variants.map(variant =>
@@ -116,17 +124,49 @@ export function SetPiecesBoard({ variants, starters, onChange }: {
                   {starters.map(athlete => <option key={athlete.id} value={athlete.id}>{athlete.name}</option>)}
                 </select>
               </label>
-              {selected.category === 'free-kick' && <label>Bramka rzutu wolnego
+              {!selected.category.startsWith('corner-') && <label>Docelowa bramka
                 <select className="field" value={selected.goal ?? 'attack'}
                   onChange={event => { setViewOverride(null); update({ goal: event.target.value === 'defense' ? 'defense' : 'attack' }) }}>
                   <option value="attack">Bramka przeciwnika</option>
                   <option value="defense">Własna bramka</option>
                 </select>
               </label>}
+              <label>Strona rozegrania (na tablicy)
+                <select className="field" value={selected.deliverySide ?? 'left'}
+                  onChange={event => update({ deliverySide: event.target.value === 'right' ? 'right' : 'left' })}>
+                  <option value="left">Lewa</option>
+                  <option value="right">Prawa</option>
+                </select>
+              </label>
             </div>
           ) : <p>{categories[selected.category]}</p>}
           {onChange && hiddenCount > 0 && (
             <p className="muted">Ukryto pionki poza pierwszym składem: {hiddenCount}. Wrócą po ponownym przypisaniu zawodników do XI.</p>
+          )}
+          <div className="set-piece-zone-legend" aria-label="Legenda stref bramkowych">
+            <strong>Strefy: {target === 'attack' ? 'bramka przeciwnika' : 'własna bramka'} · rozegranie z {selected.deliverySide === 'right' ? 'prawej' : 'lewej'} strony tablicy</strong>
+            {zones.map(zone => {
+              const names = visiblePlayers
+                .filter(player => getSetPiecePlayerZone(selected, player) === zone)
+                .map(player => starters.find(athlete => athlete.id === player.athleteId)?.name)
+                .filter((name): name is string => Boolean(name))
+              return (
+                <div key={zone} className="set-piece-zone-entry">
+                  <span className={`set-piece-zone-key set-piece-zone-key--${zone}`} aria-hidden="true" />
+                  <span><strong>{setPieceZoneLabels[zone]}:</strong> {names.length ? names.join(', ') : '—'}</span>
+                </div>
+              )
+            })}
+          </div>
+          {onChange && selectedStarter && (
+            <div className="set-piece-zone-controls" aria-label={`Ustaw strefę: ${selectedStarter.name}`}>
+              {zones.map(zone => (
+                <button type="button" className="secondary" key={zone} onClick={() => {
+                  const position = getSetPieceZonePosition(selected, zone)
+                  placePlayer(selectedStarter.id, position.x, position.y)
+                }}>{setPieceZoneLabels[zone]}</button>
+              ))}
+            </div>
           )}
           <div className="set-piece-view-controls">
             <button type="button" className="secondary" aria-pressed={view === 'full'}
@@ -158,6 +198,9 @@ export function SetPiecesBoard({ variants, starters, onChange }: {
                 }} />
             )}
             <div className="set-piece-marker-layer" ref={markerLayerRef}>
+              <div className={`set-piece-zones set-piece-zones--${target}`} aria-hidden="true">
+                {physicalZones.map(zone => <span key={zone} className={`set-piece-zone-band set-piece-zone-band--${zone}`} />)}
+              </div>
               {visiblePlayers.map(player => {
                 const athlete = starters.find(item => item.id === player.athleteId)
                 if (!athlete) return null
@@ -178,7 +221,7 @@ export function SetPiecesBoard({ variants, starters, onChange }: {
                     onPointerCancel={() => { dragRef.current = null; setDragPreview(null) }}
                     onClick={() => setAthleteId(String(player.athleteId))}
                     title={athlete.name} aria-label={`${athlete.name}, pozycja ${player.x}, ${player.y}`}>
-                    {number === '—' ? '' : `#${number} `}{getShortPlayerName(athlete.name)}
+                    <span className="set-piece-marker-label">{number === '—' ? '' : `#${number} `}{getShortPlayerName(athlete.name)}</span>
                   </button>
                 )
               })}

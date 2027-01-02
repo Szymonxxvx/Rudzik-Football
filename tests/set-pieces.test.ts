@@ -3,7 +3,11 @@ import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Athlete } from '../src/types/athlete'
 import type { SetPieceVariant } from '../src/types/match'
-import { getPitchSlotCandidates, getSetPieceFocus, getVisibleSetPiecePlayers } from '../src/utils/setPieces'
+import {
+  getPitchSlotCandidates, getSetPieceFocus, getSetPiecePlayerZone, getSetPieceZonePosition,
+  getVisibleSetPiecePlayers
+} from '../src/utils/setPieces'
+import type { SetPieceZone } from '../src/utils/setPieces'
 import { SetPiecesBoard } from '../src/views/Matches/SetPiecesBoard'
 
 const athletes: Athlete[] = [
@@ -33,6 +37,41 @@ describe('SFG i wybór składu', () => {
     expect(html).toContain('aria-label="Własna bramka"')
     expect(html).toContain('set-piece-goal-area--top')
     expect(html).toContain('set-piece-goal-area--bottom')
+  })
+
+  test('przypina do stref zależnie od strony i bramki, a przesunięcie zmienia legendę', () => {
+    const zones: SetPieceZone[] = ['near', 'center', 'far']
+    const variant: SetPieceVariant = { id: 'a', name: 'A', category: 'corner-attack', note: '', players: [] }
+    for (const category of ['corner-attack', 'corner-defense', 'free-kick'] as const) {
+      for (const deliverySide of ['left', 'right'] as const) {
+        const current = { ...variant, category, deliverySide, goal: 'defense' as const }
+        for (const zone of zones) {
+          expect(getSetPiecePlayerZone(current, getSetPieceZonePosition(current, zone))).toBe(zone)
+        }
+        expect(getSetPiecePlayerZone(current, { x: 50, y: 50 })).toBeNull()
+      }
+    }
+    expect(getSetPieceZonePosition(variant, 'near').x).toBe(17)
+    expect(getSetPieceZonePosition({ ...variant, deliverySide: 'right' }, 'near').x).toBe(83)
+    expect(getSetPiecePlayerZone(variant, { x: 33, y: 14 })).toBe('near')
+    expect(getSetPiecePlayerZone(variant, { x: 34, y: 14 })).toBe('center')
+    expect(getSetPiecePlayerZone(variant, { x: 34, y: 15 })).toBeNull()
+  })
+
+  test('legenda pokazuje wyłącznie widocznych zawodników obecnych w strefach', () => {
+    const variants: SetPieceVariant[] = [{
+      id: 'a', name: 'A', category: 'corner-defense', deliverySide: 'right', note: '',
+      players: [
+        { athleteId: 1, x: 83, y: 93 },
+        { athleteId: 2, x: 50, y: 50 },
+        { athleteId: 3, x: 17, y: 93 }
+      ]
+    }]
+    const html = renderToStaticMarkup(createElement(SetPiecesBoard, { variants, starters: athletes.slice(0, 2) }))
+    expect(html).toContain('Bliższy słupek:</strong> Pierwszy')
+    expect(html).toContain('Środek bramki:</strong> —')
+    expect(html).toContain('Dalszy słupek:</strong> —')
+    expect(html).not.toContain('Rezerwowy')
   })
 
   test('ukrywa pionek poza XI bez zmiany zapisanych danych i przywraca go po powrocie', () => {

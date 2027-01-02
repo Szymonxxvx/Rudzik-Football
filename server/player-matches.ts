@@ -14,6 +14,7 @@ export function validMatchTactics(match: Record<string, unknown>) {
         variantIds.has(variant.id) || typeof variant.name !== 'string' || variant.name.length > 80 ||
         typeof variant.category !== 'string' || !setPieceCategories.has(variant.category) ||
         (variant.goal !== undefined && variant.goal !== 'attack' && variant.goal !== 'defense') ||
+        (variant.deliverySide !== undefined && variant.deliverySide !== 'left' && variant.deliverySide !== 'right') ||
         typeof variant.note !== 'string' || variant.note.length > 1000 ||
         !Array.isArray(variant.players) || variant.players.length > 100) return false
     variantIds.add(variant.id)
